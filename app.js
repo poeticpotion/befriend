@@ -20,6 +20,7 @@
     WILDCARD_MODAL_SUBS,
     FINAL_CARDS,
     DIG_DEEPER_POOL,
+    CARD_DIG_DEEPER = {},
     MIND_STAKES_MISSED
   } = window.BEFRIEND_DECKS;
 
@@ -925,6 +926,19 @@
     }
   }
 
+  function getCuratedDigDeeper(entry) {
+    if (!entry || !entry.cardId || !CARD_DIG_DEEPER) return "";
+    const rawEntry = CARD_DIG_DEEPER[entry.cardId];
+    if (!rawEntry) return "";
+    let raw = "";
+    if (entry.deckId === "d08" && typeof rawEntry === "object") {
+      raw = entry.todChoice === "dare" ? String(rawEntry.dare || "") : String(rawEntry.truth || "");
+    } else if (typeof rawEntry === "string") {
+      raw = rawEntry;
+    }
+    return raw ? resolvePromptForCard(raw, entry.speaker).plain : "";
+  }
+
   function pickOfflineDigDeeper(entry) {
     const deck = getDeck(entry.deckId);
     let bucket = DIG_DEEPER_POOL.party;
@@ -947,6 +961,18 @@
     const entry = getCurrentQueueItem();
     if (!entry || entry.kind !== "card") return;
 
+    // 1. First tap on any base card: serve its handcrafted card-specific Dig Deeper immediately (offline-ready)
+    const curated = getCuratedDigDeeper(entry);
+    if (curated && !entry.curatedDigShown) {
+      entry.digPrompt = curated;
+      entry.digSource = "CARD FOLLOW-UP";
+      entry.curatedDigShown = true;
+      syncGuidedSession();
+      renderCardStage(entry);
+      return;
+    }
+
+    // 2. Subsequent taps (or Custom / AI cards): use Gemini if configured, else fallback pool
     const apiKey = (state.geminiApiKey || "").trim();
     const activePromptPlain = entry.deckId === "d08"
       ? (entry.todChoice === "dare" ? entry.resolvedDarePlain : entry.resolvedTruthPlain)
@@ -966,7 +992,8 @@
 
     try {
       const speakerCtx = entry.speaker ? `Active speaker: ${entry.speaker}.` : "";
-      const prompt = `You are facilitating a tabletop card game called Befriend. Based on this exact prompt on screen: "${activePromptPlain}". ${speakerCtx} Write 1 sharp, warm, specific follow-up question (max 20 words) that deepens or playfully challenges their answer. Return JSON: {"followUp": "..."}`;
+      const prevCtx = entry.digPrompt ? `Do not repeat or paraphrase this previous follow-up: "${entry.digPrompt}".` : "";
+      const prompt = `You are facilitating a tabletop card game called Befriend. Based on this exact prompt on screen: "${activePromptPlain}". ${speakerCtx} ${prevCtx} Write 1 sharp, warm, specific follow-up question (max 20 words) that deepens or playfully challenges their answer. Return JSON: {"followUp": "..."}`;
       const res = await callGeminiJson(prompt, { timeoutMs: 6000 });
       const text = typeof res?.followUp === "string" ? res.followUp.trim() : "";
       if (text.length > 6) {
@@ -981,7 +1008,6 @@
       entry.digSource = "WILDCARD FOLLOW-UP";
     } finally {
       digLoading = false;
-      $("digBtnLabel").innerHTML = `&#9670; DIG DEEPER WILDCARD`;
       syncGuidedSession();
       renderCardStage(entry);
     }
@@ -1188,7 +1214,7 @@
       isWildcard: !!isWildcard, isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
       resolvedHtml: "", resolvedPlain: "", resolvedTruthHtml: "", resolvedTruthPlain: "",
       resolvedDareHtml: "", resolvedDarePlain: "", targetName: "",
-      digPrompt: "", digSource: "", mindState: null, voteState: null
+      digPrompt: "", digSource: "", curatedDigShown: false, mindState: null, voteState: null
     };
   }
 
@@ -1571,7 +1597,15 @@
     if (showSpeaker) $("turnBannerText").textContent = `${item.speaker}'s Turn`;
 
     $("digBtn").disabled = !(stageMode === "card" && !digLoading);
-    $("digModeBadge").textContent = (state.geminiApiKey || "").trim() ? "GEMINI AI" : "FOLLOW-UP";
+    const hasPendingCurated = stageMode === "card" && item && !item.curatedDigShown && !!getCuratedDigDeeper(item);
+    if (!digLoading) {
+      $("digBtnLabel").innerHTML = (stageMode === "card" && item && item.digPrompt)
+        ? `&#9670; ANOTHER FOLLOW-UP`
+        : `&#9670; DIG DEEPER WILDCARD`;
+    }
+    $("digModeBadge").textContent = hasPendingCurated
+      ? "TAILORED"
+      : ((state.geminiApiKey || "").trim() ? "GEMINI AI" : "BONUS");
 
     $("backBtn").disabled = session.cursor <= 0 && stageMode !== "complete";
     if (stageMode === "milestone") $("nextBtn").innerHTML = `START LEVEL ${(item && item.level) || 1} &rarr;`;
