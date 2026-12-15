@@ -1,0 +1,2533 @@
+(function () {
+  "use strict";
+
+  // =====================================================================
+  // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
+  // =====================================================================
+  const STORAGE_KEY = "befriend_v24_state";
+  const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
+  const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
+  const WILDCARD_PRESETS = {
+    all: ["d07", "d08", "d09", "d10", "d11", "d12"],
+    chill: ["d07", "d09", "d10"],
+    fast: ["d07", "d08", "d11", "d12"]
+  };
+  const CADENCE_INTERVALS = { subtle: 3, balanced: 2, lively: 1 };
+
+  const {
+    LEVEL_INFO,
+    DECKS,
+    WILDCARD_MODAL_SUBS,
+    FINAL_CARDS,
+    DIG_DEEPER_POOL,
+    MIND_STAKES_MISSED
+  } = window.BEFRIEND_DECKS;
+
+  // =====================================================================
+  // 2. ROUND PACING MATH, STATE SCHEMA & V2.3 -> V2.4 MIGRATION
+  // =====================================================================
+  function getAutoRoundsPerLevel(mode, playerCount) {
+    const n = Math.max(0, Number(playerCount) || 0);
+    if (mode === "quick") return n >= 4 ? 1 : 2;
+    if (n >= 7) return 2;
+    if (n >= 5) return 3;
+    return 4;
+  }
+
+  function getEffectiveRoundsPerLevel(mode = state.arcPace, playerCount = getActivePlayers().length) {
+    if (typeof state.customRoundsPerLevel === "number" && state.customRoundsPerLevel >= 1 && state.customRoundsPerLevel <= 6) {
+      return state.customRoundsPerLevel;
+    }
+    return getAutoRoundsPerLevel(mode, playerCount);
+  }
+
+  function getTurnLapSize(playerCount = getActivePlayers().length) {
+    return Math.max(1, Number(playerCount) || 0);
+  }
+
+  function getWildcardInterval(cadence = state.wildcardCadence) {
+    return CADENCE_INTERVALS[cadence] || 2;
+  }
+
+  function estimateArcCounts(roundsPerLevel, playerCount, includeWildcards, cadence) {
+    const lap = getTurnLapSize(playerCount);
+    const regularPerLevel = roundsPerLevel * lap;
+    const wildcardCount = includeWildcards ? Math.floor(roundsPerLevel / getWildcardInterval(cadence)) : 0;
+    return {
+      lap,
+      regularPerLevel,
+      wildcardCount,
+      totalLevelCards: (regularPerLevel + wildcardCount) * 3,
+      totalWildcards: wildcardCount * 3
+    };
+  }
+
+  function defaultState() {
+    return {
+      homeTab: "classic",
+      arcPace: "full",
+      customRoundsPerLevel: null,
+      includeWildcards: true,
+      wildcardCadence: "balanced",
+      wildcardDecks: ALL_WILDCARD_IDS.slice(),
+      duoTableVoteManualAllow: false,
+      players: [],
+      sittingOut: [],
+      focusPairs: [],
+      focusBias: 0.45,
+      focusPairMemory: {},
+      starredIds: [],
+      seen: {},
+      customCards: {},
+      generatedCards: {},
+      geminiApiKey: "",
+      usedDigIds: [],
+      guidedSession: null
+    };
+  }
+
+  let state = defaultState();
+
+  function getActivePlayers() {
+    const outSet = new Set(Array.isArray(state.sittingOut) ? state.sittingOut : []);
+    return state.players.filter(p => !outSet.has(p));
+  }
+
+  function canonicalPairKey(a, b) {
+    return [String(a), String(b)].sort().join("||");
+  }
+
+  function migrateLegacyGeminiKey(parsedCurrent) {
+    if (parsedCurrent && typeof parsedCurrent.geminiApiKey === "string" && parsedCurrent.geminiApiKey.trim()) {
+      return parsedCurrent.geminiApiKey.trim();
+    }
+    const directKeys = [
+      "befriend_gemini_key", "gemini_api_key", "befriend_api_key", "befriendGeminiKey",
+      "befriend_v23_state", "befriend_v22_state", "befriend_v21_state", "befriend_v2_state", "befriend_state"
+    ];
+    for (let i = 0; i < directKeys.length; i++) {
+      try {
+        const raw = localStorage.getItem(directKeys[i]);
+        if (!raw) continue;
+        if (raw.trim().startsWith("{")) {
+          const obj = JSON.parse(raw);
+          const candidate = obj && (obj.geminiApiKey || obj.apiKey || obj.geminiKey);
+          if (typeof candidate === "string" && candidate.trim().length > 10) return candidate.trim();
+        } else if (raw.trim().length > 10) {
+          return raw.trim();
+        }
+      } catch (_) {}
+    }
+    return "";
+  }
+
+  function loadState() {
+    try {
+      let raw = localStorage.getItem(STORAGE_KEY);
+      let migratedFromV23 = false;
+      if (!raw) {
+        const legacyRaw = localStorage.getItem(LEGACY_V23_STORAGE_KEY);
+        if (legacyRaw) {
+          raw = legacyRaw;
+          migratedFromV23 = true;
+        }
+      }
+
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (parsed && typeof parsed === "object") {
+        state = Object.assign(defaultState(), parsed);
+        if (typeof parsed.mixWildcards === "boolean" && typeof parsed.includeWildcards !== "boolean") {
+          state.includeWildcards = parsed.mixWildcards;
+        }
+        if (Array.isArray(parsed.starred) && (!Array.isArray(parsed.starredIds) || parsed.starredIds.length === 0)) {
+          state.starredIds = parsed.starred.slice();
+        }
+      }
+
+      state.geminiApiKey = migrateLegacyGeminiKey(parsed);
+      if (!Array.isArray(state.players)) state.players = [];
+      state.players = state.players.filter(p => typeof p === "string" && p.trim().length > 0);
+      if (!Array.isArray(state.sittingOut)) state.sittingOut = [];
+      state.sittingOut = Array.from(new Set(state.sittingOut.filter(p => typeof p === "string" && state.players.includes(p))));
+
+      if (!Array.isArray(state.focusPairs)) state.focusPairs = [];
+      if (![0.3, 0.45, 0.6].includes(state.focusBias)) state.focusBias = 0.45;
+      if (!state.focusPairMemory || typeof state.focusPairMemory !== "object" || Array.isArray(state.focusPairMemory)) {
+        state.focusPairMemory = {};
+      }
+      pruneFocusPairsAndMemory();
+
+      if (!Array.isArray(state.starredIds)) state.starredIds = [];
+      if (!["subtle", "balanced", "lively"].includes(state.wildcardCadence)) state.wildcardCadence = "balanced";
+      state.wildcardDecks = Array.isArray(state.wildcardDecks)
+        ? state.wildcardDecks.filter(id => ALL_WILDCARD_IDS.includes(id))
+        : ALL_WILDCARD_IDS.slice();
+
+      if (state.customRoundsPerLevel !== null && state.customRoundsPerLevel !== undefined) {
+        const r = Number(state.customRoundsPerLevel);
+        state.customRoundsPerLevel = (Number.isInteger(r) && r >= 1 && r <= 6) ? r : null;
+      } else {
+        state.customRoundsPerLevel = null;
+      }
+
+      if (!state.seen || typeof state.seen !== "object") state.seen = {};
+      if (!state.customCards || typeof state.customCards !== "object") state.customCards = {};
+      if (!state.generatedCards || typeof state.generatedCards !== "object") state.generatedCards = {};
+      if (!Array.isArray(state.usedDigIds)) state.usedDigIds = [];
+      if (state.homeTab !== "classic" && state.homeTab !== "party") state.homeTab = "classic";
+      if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
+      state.duoTableVoteManualAllow = !!state.duoTableVoteManualAllow;
+
+      if (state.guidedSession) {
+        const gs = state.guidedSession;
+        if (!gs.active || !Array.isArray(gs.queue) || gs.queue.length === 0 || typeof gs.cursor !== "number") {
+          state.guidedSession = null;
+        } else {
+          if (typeof gs.turnCursor !== "number" || gs.turnCursor < 0) {
+            gs.turnCursor = 0;
+          }
+          ensurePreFinalGate(gs);
+        }
+      }
+
+      if (migratedFromV23) saveState();
+    } catch (_) {
+      state = defaultState();
+    }
+  }
+
+  function ensurePreFinalGate(gs) {
+    if (!gs || !Array.isArray(gs.queue)) return;
+    const finalIdx = gs.queue.findIndex(item => item && item.kind === "final");
+    if (finalIdx === -1) return;
+    const prevItem = finalIdx > 0 ? gs.queue[finalIdx - 1] : null;
+    if (prevItem && prevItem.kind === "gate") return;
+    const roundsDone = (gs.levelRounds && gs.levelRounds[3])
+      || gs.roundsPerLevel
+      || getEffectiveRoundsPerLevel(gs.pace || state.arcPace, getActivePlayers().length);
+    gs.queue.splice(finalIdx, 0, {
+      kind: "gate",
+      level: 3,
+      roundsCompleted: roundsDone,
+      nextLevel: null,
+      isPreFinal: true
+    });
+    if (typeof gs.cursor === "number" && gs.cursor >= finalIdx) {
+      gs.cursor++;
+    }
+  }
+
+  function renumberArcCardIndices(queue) {
+    if (!Array.isArray(queue)) return;
+    let idx = 0;
+    for (let i = 0; i < queue.length; i++) {
+      if (queue[i] && queue[i].kind === "card") {
+        idx++;
+        queue[i].arcCardIndex = idx;
+      }
+    }
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
+
+  // Runtime session & UI state
+  let session = null;
+  let stageMode = "card";
+  let pendingDealAnim = null;
+  let confirmAction = null;
+  let draftWildcards = ALL_WILDCARD_IDS.slice();
+  let draftDuoManualAllow = false;
+  let draftCadence = "balanced";
+  let hostUnlocked = false;
+  let hostTapTimes = [];
+  let starredExpanded = false;
+  let plusFiveLoading = false;
+  let digLoading = false;
+  let cachedDiscoveredModel = "";
+
+  let sharedAudioCtx = null;
+  let hotSeatInterval = null;
+  let hotSeatRemaining = 30;
+  let hotSeatRunning = false;
+  let toastTimer = null;
+
+  // =====================================================================
+  // 3. DOM & DECK HELPERS
+  // =====================================================================
+  const $ = id => document.getElementById(id);
+  const on = (idOrEl, ev, fn, opts) => {
+    const el = typeof idOrEl === "string" ? $(idOrEl) : idOrEl;
+    if (el) el.addEventListener(ev, fn, opts);
+  };
+  const setVis = (id, show) => {
+    const el = $(id);
+    if (!el) return;
+    el.hidden = !show;
+    el.classList.toggle("hidden", !show);
+  };
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+
+  function toast(msg) {
+    const el = $("toastEl");
+    if (!el) return;
+    el.textContent = msg;
+    setVis("toastEl", true);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setVis("toastEl", false), 2600);
+  }
+
+  function hideHostFocusNow() {
+    hostUnlocked = false;
+    hostTapTimes = [];
+    const sec = $("hostFocusSection");
+    if (sec) {
+      sec.classList.remove("visible");
+      sec.style.display = "none";
+    }
+  }
+
+  function openModal(id) {
+    setVis(id, true);
+    if (id === "playersModal" && $("playerInput")) {
+      setTimeout(() => $("playerInput").focus(), 45);
+    }
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (el && document.activeElement && el.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    setVis(id, false);
+    if (id === "settingsModal") hideHostFocusNow();
+  }
+
+  function isAnyModalOpen() {
+    return ["playersModal", "wildcardsModal", "settingsModal", "confirmModal"].some(id => {
+      const el = $(id);
+      return el && !el.hidden && !el.classList.contains("hidden");
+    });
+  }
+
+  function openConfirm({ title, message, cancelLabel = "Cancel", confirmLabel = "Confirm", onConfirm }) {
+    $("confirmTitle").textContent = title;
+    $("confirmMessage").textContent = message;
+    $("confirmCancelBtn").textContent = cancelLabel;
+    $("confirmOkBtn").textContent = confirmLabel;
+    confirmAction = typeof onConfirm === "function" ? onConfirm : null;
+    openModal("confirmModal");
+  }
+
+  function getDeck(deckId) { return DECKS.find(d => d.id === deckId) || DECKS[0]; }
+
+  function getEffectiveWildcards() {
+    let list = state.wildcardDecks.filter(id => ALL_WILDCARD_IDS.includes(id));
+    if (getActivePlayers().length === 2 && !state.duoTableVoteManualAllow) {
+      list = list.filter(id => id !== "d11");
+    }
+    return list;
+  }
+
+  function normalizeCard(deckId, raw, fallbackId, source) {
+    if (deckId === "d08") {
+      if (raw && typeof raw === "object") {
+        return { id: raw.id || fallbackId, deckId, truth: String(raw.truth || ""), dare: String(raw.dare || ""), source };
+      }
+      return { id: fallbackId, deckId, truth: String(raw || ""), dare: "Let [Friend] invent a 15-second table dare for you right now.", source };
+    }
+    if (raw && typeof raw === "object" && typeof raw.text === "string") {
+      return { id: raw.id || fallbackId, deckId, text: raw.text, source };
+    }
+    return { id: fallbackId, deckId, text: String(raw || ""), source };
+  }
+
+  function getDeckCards(deckId) {
+    const deck = getDeck(deckId);
+    const base = deck.cards.map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_base_${i}`, "BASE"));
+    const custom = (state.customCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_cust_${i}`, "CUSTOM"));
+    const generated = (state.generatedCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_ai_${i}`, "GEMINI AI"));
+    return [...base, ...custom, ...generated];
+  }
+
+  function findCardById(cardId) {
+    for (let i = 0; i < DECKS.length; i++) {
+      const d = DECKS[i];
+      const found = getDeckCards(d.id).find(c => c.id === cardId);
+      if (found) return { deck: d, card: found };
+    }
+    return null;
+  }
+
+  function getSeenSet(deckId) {
+    const arr = state.seen[deckId];
+    return new Set(Array.isArray(arr) ? arr : []);
+  }
+
+  function markSeen(deckId, cardId) {
+    if (!Array.isArray(state.seen[deckId])) state.seen[deckId] = [];
+    if (!state.seen[deckId].includes(cardId)) state.seen[deckId].push(cardId);
+  }
+
+  function resetSingleDeckSeen(deckId) {
+    state.seen[deckId] = [];
+    saveState();
+  }
+
+  // =====================================================================
+  // 4. STRICT FIXED TABLE ORDER & SOFT RECIPROCITY FOCUS PAIRS
+  // =====================================================================
+  function shuffleArray(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  /**
+   * Deterministic clockwise table rotation following the full state.players list (0 -> 1 -> 2 -> ... -> N-1),
+   * skipping anyone currently in state.sittingOut.
+   */
+  function drawFixedTableSpeaker() {
+    const active = getActivePlayers();
+    if (active.length === 0) return "";
+    if (active.length === 1) return active[0];
+
+    const all = state.players;
+    const N = all.length;
+    const outSet = new Set(state.sittingOut || []);
+
+    if (!session) return active[0];
+    if (typeof session.turnCursor !== "number" || session.turnCursor < 0) {
+      session.turnCursor = 0;
+    }
+
+    let lastSpeaker = "";
+    for (let i = session.cursor - 1; i >= 0; i--) {
+      const prev = session.queue[i];
+      if (prev && prev.kind === "card" && prev.dealt && prev.speaker) {
+        lastSpeaker = prev.speaker;
+        break;
+      }
+    }
+
+    if (lastSpeaker) {
+      const fullIdx = all.indexOf(lastSpeaker);
+      if (fullIdx !== -1) {
+        for (let step = 1; step <= N; step++) {
+          const idx = (fullIdx + step) % N;
+          if (!outSet.has(all[idx])) {
+            session.turnCursor = (idx + 1) % N;
+            return all[idx];
+          }
+        }
+      }
+    }
+
+    const startIdx = session.turnCursor % N;
+    for (let step = 0; step < N; step++) {
+      const idx = (startIdx + step) % N;
+      if (!outSet.has(all[idx])) {
+        session.turnCursor = (idx + 1) % N;
+        return all[idx];
+      }
+    }
+    return active[0];
+  }
+
+  function peekNextTableSpeaker() {
+    const active = getActivePlayers();
+    if (active.length === 0) return "";
+    if (active.length === 1) return active[0];
+
+    const all = state.players;
+    const N = all.length;
+    const outSet = new Set(state.sittingOut || []);
+    const startIdx = ((session && typeof session.turnCursor === "number" && session.turnCursor >= 0) ? session.turnCursor : 0) % N;
+    for (let step = 0; step < N; step++) {
+      const idx = (startIdx + step) % N;
+      if (!outSet.has(all[idx])) return all[idx];
+    }
+    return active[0];
+  }
+
+  function pruneFocusPairsAndMemory() {
+    const valid = new Set(state.players);
+    state.focusPairs = (state.focusPairs || []).filter(
+      pair => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] && valid.has(pair[0]) && valid.has(pair[1])
+    );
+    const activeKeys = new Set(state.focusPairs.map(([a, b]) => canonicalPairKey(a, b)));
+    Object.keys(state.focusPairMemory || {}).forEach(k => {
+      if (!activeKeys.has(k)) delete state.focusPairMemory[k];
+    });
+  }
+
+  function getPairMem(a, b) {
+    const key = canonicalPairKey(a, b);
+    if (!state.focusPairMemory[key]) state.focusPairMemory[key] = { owedSpeaker: null, lastABFirst: null };
+    return state.focusPairMemory[key];
+  }
+
+  function resolveSingleTargetSoftReciprocity(speaker, others) {
+    const baseProb = Math.min(0.60, state.focusBias || 0.45);
+    const returnProb = Math.min(0.95, baseProb + 0.25);
+
+    const owedPartners = [];
+    const neutralPartners = [];
+    const pausedPartners = [];
+    const focusPartnerSet = new Set();
+
+    state.focusPairs.forEach(([a, b]) => {
+      let partner = null;
+      if (a === speaker && others.includes(b)) partner = b;
+      else if (b === speaker && others.includes(a)) partner = a;
+      if (!partner || focusPartnerSet.has(partner)) return;
+      focusPartnerSet.add(partner);
+
+      const mem = getPairMem(speaker, partner);
+      if (mem.owedSpeaker === speaker) owedPartners.push(partner);
+      else if (mem.owedSpeaker === partner) pausedPartners.push(partner);
+      else neutralPartners.push(partner);
+    });
+
+    if (owedPartners.length > 0 && Math.random() < returnProb) {
+      const target = owedPartners[Math.floor(Math.random() * owedPartners.length)];
+      getPairMem(speaker, target).owedSpeaker = null;
+      saveState();
+      return target;
+    }
+
+    if (neutralPartners.length > 0 && Math.random() < baseProb) {
+      const target = neutralPartners[Math.floor(Math.random() * neutralPartners.length)];
+      getPairMem(speaker, target).owedSpeaker = target;
+      saveState();
+      return target;
+    }
+
+    const pausedSet = new Set(pausedPartners);
+    const unpausedPool = others.filter(p => !pausedSet.has(p));
+    const pool = unpausedPool.length > 0 ? unpausedPool : others;
+    const target = pool[Math.floor(Math.random() * pool.length)];
+
+    if (target && focusPartnerSet.has(target)) {
+      const mem = getPairMem(speaker, target);
+      if (mem.owedSpeaker === speaker) mem.owedSpeaker = null;
+      else if (mem.owedSpeaker == null) mem.owedSpeaker = target;
+      saveState();
+    }
+    return target;
+  }
+
+  function resolvePairTargetsSoftReciprocity(speaker, others) {
+    const baseProb = Math.min(0.60, state.focusBias || 0.45);
+    const focusKeySet = new Set(state.focusPairs.map(([a, b]) => canonicalPairKey(a, b)));
+
+    const eligibleFocusPairs = [];
+    const otherPairs = [];
+    for (let i = 0; i < others.length; i++) {
+      for (let j = i + 1; j < others.length; j++) {
+        const pair = [others[i], others[j]];
+        if (focusKeySet.has(canonicalPairKey(pair[0], pair[1]))) eligibleFocusPairs.push(pair);
+        else otherPairs.push(pair);
+      }
+    }
+
+    let chosen = null;
+    if (eligibleFocusPairs.length > 0 && Math.random() < baseProb) {
+      chosen = eligibleFocusPairs[Math.floor(Math.random() * eligibleFocusPairs.length)];
+    } else if (otherPairs.length > 0) {
+      chosen = otherPairs[Math.floor(Math.random() * otherPairs.length)];
+    } else if (eligibleFocusPairs.length > 0) {
+      chosen = eligibleFocusPairs[Math.floor(Math.random() * eligibleFocusPairs.length)];
+    } else {
+      chosen = [others[0], others[1] || speaker];
+    }
+
+    let [friendA, friendB] = chosen;
+    if (focusKeySet.has(canonicalPairKey(friendA, friendB))) {
+      const mem = getPairMem(friendA, friendB);
+      if (mem.lastABFirst === friendA) [friendA, friendB] = [friendB, friendA];
+      else if (mem.lastABFirst !== friendB && Math.random() < 0.5) [friendA, friendB] = [friendB, friendA];
+      mem.lastABFirst = friendA;
+      saveState();
+    } else if (Math.random() < 0.5) {
+      [friendA, friendB] = [friendB, friendA];
+    }
+    return [friendA, friendB];
+  }
+
+  function hl(name) { return `<span class="player-hl">${esc(name)}</span>`; }
+
+  function resolvePromptForCard(rawText, speaker) {
+    const raw = String(rawText || "");
+    const players = getActivePlayers();
+
+    if (players.length === 0) {
+      const adapted = raw.replace(/the person to your (?:right|left)/gi, "the person beside you");
+      const html = esc(adapted)
+        .replace(/\[Friend\]/gi, "a friend here")
+        .replace(/\[Friend A\]/gi, "one friend")
+        .replace(/\[Friend B\]/gi, "another friend");
+      return { html, plain: html.replace(/<[^>]+>/g, ""), target: "Friend" };
+    }
+
+    if (players.length === 1) {
+      const solo = players[0];
+      const adapted = raw.replace(/the person to your (?:right|left)/gi, "a friend");
+      const html = esc(adapted)
+        .replace(/\[Friend\]/gi, "a friend")
+        .replace(/\[Friend A\]/gi, hl(solo))
+        .replace(/\[Friend B\]/gi, "a friend");
+      return { html, plain: html.replace(/<[^>]+>/g, ""), target: solo };
+    }
+
+    if (players.length === 2) {
+      const partner = players.find(p => p !== speaker) || players[1];
+      const adapted = raw
+        .replace(/the person to your (?:right|left)/gi, "[Friend]")
+        .replace(/Between \[Friend A\] and \[Friend B\],\s*who/gi, "Between the two of you, who")
+        .replace(/Between \[Friend A\] and \[Friend B\],\s*whose/gi, "Between the two of you, whose")
+        .replace(/Between \[Friend A\] and \[Friend B\],/gi, "Between you and [Friend],")
+        .replace(/\[Friend A\] and \[Friend B\]/gi, "you and [Friend]");
+
+      const html = esc(adapted)
+        .replace(/\[Friend\]/gi, hl(partner))
+        .replace(/\[Friend A\]/gi, (_, offset, full) => {
+          const before = full.slice(0, offset).trim();
+          return (!before || /[.!?]$/.test(before)) ? "You" : "you";
+        })
+        .replace(/\[Friend B\]/gi, hl(partner));
+      return { html, plain: html.replace(/<[^>]+>/g, ""), target: partner };
+    }
+
+    const others = players.filter(p => p !== speaker);
+    const hasSingle = /\[Friend\]/i.test(raw);
+    const hasPair = /\[Friend A\]/i.test(raw) || /\[Friend B\]/i.test(raw);
+
+    const friend = hasSingle
+      ? resolveSingleTargetSoftReciprocity(speaker, others)
+      : others[Math.floor(Math.random() * others.length)];
+    const [friendA, friendB] = hasPair
+      ? resolvePairTargetsSoftReciprocity(speaker, others)
+      : [others[0], others[1] || speaker];
+
+    const html = esc(raw)
+      .replace(/\[Friend\]/gi, hl(friend))
+      .replace(/\[Friend A\]/gi, hl(friendA))
+      .replace(/\[Friend B\]/gi, hl(friendB));
+    return { html, plain: html.replace(/<[^>]+>/g, ""), target: friend };
+  }
+
+  // =====================================================================
+  // 5. EFRAIMIDIS-SPIRAKIS WEIGHTED SHUFFLER (2.5x STARRED ON WRAPAROUND)
+  // =====================================================================
+  function efraimidisSpirakisOrder(cards) {
+    const starredSet = new Set(state.starredIds);
+    return cards
+      .map(card => {
+        const weight = starredSet.has(card.id) ? 2.5 : 1.0;
+        const u = Math.min(1 - 1e-12, Math.max(1e-12, Math.random()));
+        return { card, key: Math.log(u) / weight };
+      })
+      .sort((a, b) => b.key - a.key)
+      .map(x => x.card);
+  }
+
+  function drawOrderedCardsFromPool(deckIds, count, excludeCardIds = new Set()) {
+    const unseen = [];
+    const seen = [];
+    deckIds.forEach(did => {
+      const seenSet = getSeenSet(did);
+      getDeckCards(did).forEach(card => {
+        if (excludeCardIds.has(card.id)) return;
+        if (!seenSet.has(card.id)) unseen.push(card);
+        else seen.push(card);
+      });
+    });
+    return [...shuffleArray(unseen), ...efraimidisSpirakisOrder(seen)].slice(0, count);
+  }
+
+  // =====================================================================
+  // 6. iOS SAFARI WEB AUDIO UNLOCK & 30-SECOND HOT SEAT BUZZER
+  // =====================================================================
+  function unlockAudioOnUserGesture() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+      const buffer = sharedAudioCtx.createBuffer(1, 1, 22050);
+      const source = sharedAudioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(sharedAudioCtx.destination);
+      if (source.start) source.start(0);
+    } catch (_) {}
+  }
+
+  function playHotSeatBuzzer() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
+      const ctx = sharedAudioCtx;
+      const now = ctx.currentTime;
+      [
+        { freq: 587.33, start: 0.00, dur: 0.16 },
+        { freq: 783.99, start: 0.18, dur: 0.16 },
+        { freq: 1046.50, start: 0.36, dur: 0.30 }
+      ].forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        gain.gain.setValueAtTime(0.001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + n.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  function stopHotSeatTimer() {
+    if (hotSeatInterval) { clearInterval(hotSeatInterval); hotSeatInterval = null; }
+    hotSeatRunning = false;
+  }
+
+  // =====================================================================
+  // 7. GEMINI API INTEGRATION (+5 CARDS & CONTEXT-AWARE DIG DEEPER)
+  // =====================================================================
+  async function discoverFallbackGeminiModel(apiKey) {
+    if (cachedDiscoveredModel) return cachedDiscoveredModel;
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const eligible = (Array.isArray(data.models) ? data.models : []).filter(m =>
+      Array.isArray(m.supportedGenerationMethods) &&
+      m.supportedGenerationMethods.includes("generateContent") &&
+      /gemini/i.test(m.name || "") &&
+      !/embedding|imagen|veo|tts|audio/i.test(m.name || "")
+    );
+    const preferred = eligible.find(m => /flash/i.test(m.name)) || eligible.find(m => /pro/i.test(m.name)) || eligible[0];
+    if (!preferred || !preferred.name) return "";
+    cachedDiscoveredModel = preferred.name.replace(/^models\//, "");
+    return cachedDiscoveredModel;
+  }
+
+  async function callGeminiJson(promptText, { timeoutMs = 15000 } = {}) {
+    const apiKey = (state.geminiApiKey || "").trim();
+    if (!apiKey) throw new Error("NO_API_KEY");
+    const candidateModels = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+    let lastErr = null;
+
+    const tryModel = async modelId => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: { temperature: 0.9, responseMimeType: "application/json" }
+          })
+        });
+        if (!resp.ok) {
+          const errBody = await resp.text().catch(() => "");
+          const err = new Error(`HTTP_${resp.status}: ${errBody.slice(0, 140)}`);
+          err.status = resp.status;
+          throw err;
+        }
+        const data = await resp.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error("EMPTY_RESPONSE");
+        return JSON.parse(rawText.trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim());
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    for (let i = 0; i < candidateModels.length; i++) {
+      try { return await tryModel(candidateModels[i]); } catch (err) {
+        lastErr = err;
+        if (err.status && err.status !== 404 && err.status !== 400) throw err;
+      }
+    }
+
+    const discovered = await discoverFallbackGeminiModel(apiKey);
+    if (discovered) return await tryModel(discovered);
+    throw lastErr || new Error("GEMINI_UNAVAILABLE");
+  }
+
+  function getTargetDeckIdForPlusFive() {
+    if (!session) return "d01";
+    if (session.mode === "standalone") return session.deckId;
+    const item = getCurrentQueueItem();
+    return (item && item.deckId) || "d01";
+  }
+
+  async function generatePlusFiveCards() {
+    if (plusFiveLoading) return;
+    const apiKey = (state.geminiApiKey || "").trim();
+    if (!apiKey) {
+      openSettingsModal(true);
+      toast("Paste your Gemini API key in Settings to generate +5 fresh cards");
+      return;
+    }
+
+    const deckId = getTargetDeckIdForPlusFive();
+    const deck = getDeck(deckId);
+    const existingSample = getDeckCards(deckId).slice(-18).map(c =>
+      deckId === "d08" ? `Truth: ${c.truth} | Dare: ${c.dare}` : c.text
+    ).join("\n- ");
+
+    let formatInstruction = "";
+    if (deckId === "d08") {
+      formatInstruction = `Return a JSON array of EXACTLY 5 objects, each with {"truth": "...", "dare": "..."}. Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
+    } else if (deckId === "d09") {
+      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
+    } else if (deckId === "d10") {
+      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST be a punchy fill-in-the-blank sentence starter containing "______" (6 underscores). Optionally reference [Friend] on 1-2 cards.`;
+    } else if (deckId === "d11") {
+      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST begin with "Who at this table..." or "Who here..." for a fun group superlative vote.`;
+    } else if (deckId === "d12") {
+      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST be a high-energy 30-second rapid-fire list, pitch, or hype challenge.`;
+    } else {
+      formatInstruction = `Return a JSON array of EXACTLY 5 strings matching the emotional depth of "${deck.title}" (${deck.desc}). Naturally include [Friend] on 2 cards and [Friend A] / [Friend B] on 1 card; keep the remaining 2 cards universal for the speaker.`;
+    }
+
+    const prompt = [
+      `You are writing cards for "Befriend", a sharp, warm, emotionally intelligent tabletop card game for close friends.`,
+      `Deck: "${deck.title}" — ${deck.desc}`,
+      formatInstruction,
+      `Keep each prompt concise (1-2 sentences max), conversational, zero clichés, and completely distinct from these existing prompts:\n- ${existingSample}`
+    ].join("\n\n");
+
+    plusFiveLoading = true;
+    updatePlusFiveButtonsUI();
+
+    try {
+      const parsed = await callGeminiJson(prompt, { timeoutMs: 18000 });
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.cards) ? parsed.cards : []);
+      const validNew = [];
+
+      arr.forEach((raw, idx) => {
+        const id = `${deckId}_ai_${Date.now()}_${idx}`;
+        if (deckId === "d08" && raw && typeof raw === "object" && raw.truth && raw.dare) {
+          validNew.push({ id, truth: String(raw.truth).trim(), dare: String(raw.dare).trim() });
+        } else if (deckId !== "d08") {
+          const txt = typeof raw === "string" ? raw.trim() : (raw && typeof raw.text === "string" ? raw.text.trim() : "");
+          if (txt.length > 8) validNew.push({ id, text: txt });
+        }
+      });
+
+      if (validNew.length === 0) throw new Error("INVALID_CARDS_FORMAT");
+
+      if (!Array.isArray(state.generatedCards[deckId])) state.generatedCards[deckId] = [];
+      const pickedFive = validNew.slice(0, 5);
+      state.generatedCards[deckId].push(...pickedFive);
+      saveState();
+
+      if (session) {
+        const normalizedNew = pickedFive.map(item => normalizeCard(deckId, item, item.id, "GEMINI AI"));
+        if (session.mode === "standalone" && session.deckId === deckId) {
+          const wasComplete = stageMode === "complete";
+          normalizedNew.forEach(c => session.queue.push(createCardQueueEntry(c)));
+          if (wasComplete) {
+            pendingDealAnim = "next";
+            session.cursor = session.queue.length - normalizedNew.length;
+            activateCurrentQueueItem();
+          } else {
+            renderPlayChrome();
+          }
+        } else if (session.mode === "arc" && state.guidedSession) {
+          const insertAt = Math.min(session.queue.length, session.cursor + 1);
+          const curItem = getCurrentQueueItem();
+          const lvl = (curItem && curItem.level) || state.guidedSession.currentLevel || 1;
+          const isWcDeck = getDeck(deckId).kind === "party";
+
+          let prevCardNum = 0;
+          for (let i = insertAt - 1; i >= 0; i--) {
+            if (session.queue[i] && session.queue[i].kind === "card" && typeof session.queue[i].arcCardIndex === "number") {
+              prevCardNum = session.queue[i].arcCardIndex;
+              break;
+            }
+          }
+
+          const entries = normalizedNew.map((c, idx) =>
+            createCardQueueEntry(c, lvl, prevCardNum + idx + 1, isWcDeck, null)
+          );
+
+          session.queue.splice(insertAt, 0, ...entries);
+          renumberArcCardIndices(session.queue);
+          syncGuidedSession();
+          renderPlayChrome();
+        }
+      }
+
+      renderHome();
+      toast(`Added ${pickedFive.length} fresh cards to ${deck.title}!`);
+    } catch (err) {
+      const msg = String(err && err.message || "");
+      toast(/401|403|API_KEY_INVALID/i.test(msg)
+        ? "Invalid Gemini API key — check Settings"
+        : "Couldn't reach Gemini right now. Check connection or key.");
+    } finally {
+      plusFiveLoading = false;
+      updatePlusFiveButtonsUI();
+    }
+  }
+
+  function updatePlusFiveButtonsUI() {
+    const topBtn = $("plusFiveTopBtn");
+    const compBtn = $("compPlusFiveBtn");
+    if (topBtn) {
+      topBtn.disabled = plusFiveLoading;
+      topBtn.innerHTML = plusFiveLoading ? `<span class="spinner"></span> Generating...` : `+5 Cards`;
+    }
+    if (compBtn) {
+      compBtn.disabled = plusFiveLoading;
+      compBtn.innerHTML = plusFiveLoading ? `<span class="spinner"></span> Generating 5 Cards...` : `Generate +5 More Cards`;
+    }
+  }
+
+  function pickOfflineDigDeeper(entry) {
+    const deck = getDeck(entry.deckId);
+    let bucket = DIG_DEEPER_POOL.party;
+    if (deck.kind === "classic") {
+      bucket = deck.level === 1 ? DIG_DEEPER_POOL.level1 : (deck.level === 2 ? DIG_DEEPER_POOL.level2 : DIG_DEEPER_POOL.level3);
+    }
+    let available = bucket.filter(p => !state.usedDigIds.includes(p));
+    if (available.length === 0) {
+      state.usedDigIds = state.usedDigIds.filter(p => !bucket.includes(p));
+      available = bucket.slice();
+    }
+    const raw = available[Math.floor(Math.random() * available.length)];
+    state.usedDigIds.push(raw);
+    saveState();
+    return resolvePromptForCard(raw, entry.speaker).plain;
+  }
+
+  async function triggerDigDeeper() {
+    if (digLoading || stageMode !== "card") return;
+    const entry = getCurrentQueueItem();
+    if (!entry || entry.kind !== "card") return;
+
+    const apiKey = (state.geminiApiKey || "").trim();
+    const activePromptPlain = entry.deckId === "d08"
+      ? (entry.todChoice === "dare" ? entry.resolvedDarePlain : entry.resolvedTruthPlain)
+      : entry.resolvedPlain;
+
+    if (!apiKey) {
+      entry.digPrompt = pickOfflineDigDeeper(entry);
+      entry.digSource = "WILDCARD FOLLOW-UP";
+      syncGuidedSession();
+      renderCardStage(entry);
+      return;
+    }
+
+    digLoading = true;
+    $("digBtn").disabled = true;
+    $("digBtnLabel").innerHTML = `<span class="spinner"></span> CRAFTING FOLLOW-UP...`;
+
+    try {
+      const speakerCtx = entry.speaker ? `Active speaker: ${entry.speaker}.` : "";
+      const prompt = `You are facilitating a tabletop card game called Befriend. Based on this exact prompt on screen: "${activePromptPlain}". ${speakerCtx} Write 1 sharp, warm, specific follow-up question (max 20 words) that deepens or playfully challenges their answer. Return JSON: {"followUp": "..."}`;
+      const res = await callGeminiJson(prompt, { timeoutMs: 6000 });
+      const text = typeof res?.followUp === "string" ? res.followUp.trim() : "";
+      if (text.length > 6) {
+        entry.digPrompt = text;
+        entry.digSource = "GEMINI FOLLOW-UP";
+      } else {
+        entry.digPrompt = pickOfflineDigDeeper(entry);
+        entry.digSource = "WILDCARD FOLLOW-UP";
+      }
+    } catch (_) {
+      entry.digPrompt = pickOfflineDigDeeper(entry);
+      entry.digSource = "WILDCARD FOLLOW-UP";
+    } finally {
+      digLoading = false;
+      $("digBtnLabel").innerHTML = `&#9670; DIG DEEPER WILDCARD`;
+      syncGuidedSession();
+      renderCardStage(entry);
+    }
+  }
+
+  // =====================================================================
+  // 8. HOME SCREEN RENDERING
+  // =====================================================================
+  function updatePlayerLabels() {
+    const total = state.players.length;
+    const active = getActivePlayers();
+    const outCount = total - active.length;
+    const label = total === 0
+      ? "Players"
+      : (outCount > 0 ? `Players (${active.length}/${total})` : `Players (${active.length})`);
+    $("playersBtnLabel").textContent = label;
+    const playersBtn = $("playersBtn");
+    if (playersBtn) playersBtn.setAttribute("aria-label", label);
+
+    const bar = $("homeRosterBar");
+    if (total === 0) {
+      bar.innerHTML = `<span class="roster-text"><span class="muted">Who's playing tonight? Tap to add friends</span></span><span class="roster-action" style="font-size:1.22rem;line-height:1;">+</span>`;
+    } else if (active.length === 0) {
+      bar.innerHTML = `<span class="roster-text"><span class="muted">All ${total} ${total === 1 ? "friend" : "friends"} sitting out</span></span><span class="roster-action">+ / Edit</span>`;
+    } else {
+      const outNote = outCount > 0 ? ` <span class="muted">(${outCount} sitting out)</span>` : "";
+      bar.innerHTML = `<span class="roster-text"><span class="muted">Playing:</span><span class="names">${esc(active.join(", "))}</span>${outNote}</span><span class="roster-action">+ / Edit</span>`;
+    }
+  }
+
+  function updateWildcardSummary() {
+    const el = $("wildcardSummaryText");
+    const effective = getEffectiveWildcards();
+    const duoAutoSkipped = getActivePlayers().length === 2 && !state.duoTableVoteManualAllow && state.wildcardDecks.includes("d11");
+    const cadenceLabels = {
+      subtle: "Every 3 rounds",
+      balanced: "Every 2 rounds",
+      lively: "Every round"
+    };
+    const cadenceLabel = cadenceLabels[state.wildcardCadence] || "Every 2 rounds";
+    $("mixWildcardsChk").checked = state.includeWildcards && state.wildcardDecks.length > 0;
+
+    if (!state.includeWildcards || effective.length === 0) el.textContent = "Wildcards off";
+    else if (duoAutoSkipped && effective.length === 5) el.textContent = `${cadenceLabel} \u2022 5 of 6 decks (Table Vote skipped for 2p)`;
+    else if (effective.length === ALL_WILDCARD_IDS.length) el.textContent = `${cadenceLabel} \u2022 All 6 decks`;
+    else el.textContent = `${cadenceLabel} \u2022 ${effective.length} of 6 decks`;
+  }
+
+  function renderDeckCardHtml(deck) {
+    const allCards = getDeckCards(deck.id);
+    const seen = getSeenSet(deck.id);
+    const total = allCards.length;
+    const played = allCards.filter(c => seen.has(c.id)).length;
+    const left = Math.max(0, total - played);
+    const pct = total > 0 ? Math.round((played / total) * 100) : 0;
+
+    return `
+      <div class="card-surface deck-card" role="button" tabindex="0" data-open-deck="${deck.id}">
+        <div class="deck-card-top">
+          <h3 class="deck-title">${esc(deck.title)}</h3>
+          <span class="deck-left-count">${left} ${left === 1 ? "CARD" : "CARDS"} LEFT</span>
+        </div>
+        <p class="deck-desc">${esc(deck.desc)}</p>
+        <div class="deck-prog-row">
+          <span class="deck-prog-label">${pct}% played</span>
+          ${played > 0 ? `<button type="button" class="btn-inline-reset" data-inline-reset="${deck.id}">Reset</button>` : ""}
+          <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function getArcProgressSnapshot(gs) {
+    if (!gs || !Array.isArray(gs.queue)) return { level: 1, cardNum: 1, totalCards: 1 };
+    const totalCards = gs.queue.filter(q => q.kind === "card").length || 1;
+    const curItem = gs.queue[Math.min(gs.cursor, gs.queue.length - 1)] || gs.queue[0];
+    const level = curItem.level || gs.currentLevel || 1;
+    let cardNum = 1;
+    for (let i = 0; i <= Math.min(gs.cursor, gs.queue.length - 1); i++) {
+      if (gs.queue[i].kind === "card") cardNum = gs.queue[i].arcCardIndex || cardNum;
+    }
+    return { level, cardNum, totalCards };
+  }
+
+  function renderHome() {
+    updatePlayerLabels();
+    updateWildcardSummary();
+
+    const isClassic = state.homeTab === "classic";
+    $("tabClassic").classList.toggle("active", isClassic);
+    $("tabParty").classList.toggle("active", !isClassic);
+    setVis("homeClassicPane", isClassic);
+    setVis("homePartyPane", !isClassic);
+
+    const isQuick = state.arcPace === "quick";
+    $("paceFullBtn").classList.toggle("active", !isQuick);
+    $("paceQuickBtn").classList.toggle("active", isQuick);
+
+    const activeCount = getActivePlayers().length;
+    const roundsPerLevel = getEffectiveRoundsPerLevel(state.arcPace, activeCount);
+    const autoRounds = getAutoRoundsPerLevel(state.arcPace, activeCount);
+    const isManualRounds = state.customRoundsPerLevel !== null;
+    const activeWildcards = state.includeWildcards ? getEffectiveWildcards() : [];
+    const est = estimateArcCounts(roundsPerLevel, activeCount, activeWildcards.length > 0, state.wildcardCadence);
+
+    $("roundsValDisplay").textContent = String(roundsPerLevel);
+    $("roundsDecBtn").disabled = roundsPerLevel <= 1;
+    $("roundsIncBtn").disabled = roundsPerLevel >= 6;
+    $("roundsAutoNote").textContent = isManualRounds
+      ? `Custom pace (${activeCount > 0 ? `${activeCount}p lap` : "solo lap"})`
+      : (activeCount > 0
+          ? `Auto: ${autoRounds} ${autoRounds === 1 ? "round" : "rounds"} (${activeCount}p lap)`
+          : `Auto: ${autoRounds} ${autoRounds === 1 ? "round" : "rounds"}/level`);
+    setVis("roundsAutoBtn", isManualRounds && roundsPerLevel !== autoRounds);
+
+    $("roundsEstimateText").textContent = activeWildcards.length > 0
+      ? `~${est.totalLevelCards} cards (${est.regularPerLevel}/lvl + ${est.totalWildcards} wildcards)`
+      : `~${est.totalLevelCards} cards (${est.regularPerLevel}/lvl)`;
+
+    $("heroTitle").textContent = isQuick ? "Play the Quick Arc" : "Play the Full Arc";
+    $("heroDesc").innerHTML = isQuick
+      ? `A brisk ${roundsPerLevel}-round-per-level arc through <strong>Perception</strong>, <strong>Connection</strong>, and <strong>Reflection</strong>, with gates to add rounds or draw <strong>The Final Card</strong>.`
+      : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Perception</strong>, <strong>Connection</strong>, and <strong>Reflection</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
+
+    const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
+    setVis("arcResumeBadge", hasPausedArc);
+    setVis("restartArcBtn", hasPausedArc);
+
+    if (hasPausedArc) {
+      const snap = getArcProgressSnapshot(state.guidedSession);
+      const modeLabel = state.guidedSession.afterHours ? "AFTER HOURS" : `LEVEL ${snap.level} \u2022 CARD ${snap.cardNum} OF ${snap.totalCards}`;
+      $("arcResumeBadgeText").textContent = `IN PROGRESS \u2022 ${modeLabel}`;
+      $("startArcBtn").innerHTML = "RESUME ARC &rarr;";
+    } else {
+      $("startArcBtn").innerHTML = "BEGIN LEVEL 1 &rarr;";
+    }
+
+    let classicHtml = "";
+    [1, 2, 3].forEach(lvl => {
+      const decks = DECKS.filter(d => d.kind === "classic" && d.level === lvl);
+      classicHtml += `<div class="section-divider">LEVEL ${lvl} // ${LEVEL_INFO[lvl].name.toUpperCase()}</div>`;
+      classicHtml += `<div class="deck-grid">${decks.map(renderDeckCardHtml).join("")}</div>`;
+    });
+    $("classicDecksMount").innerHTML = classicHtml;
+    $("partyDecksMount").innerHTML = DECKS.filter(d => d.kind === "party").map(renderDeckCardHtml).join("");
+
+    document.querySelectorAll("[data-inline-reset]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const did = btn.getAttribute("data-inline-reset");
+        resetSingleDeckSeen(did);
+        renderHome();
+        toast(`Reset ${getDeck(did).title}`);
+      });
+    });
+
+    document.querySelectorAll("[data-open-deck]").forEach(cardEl => {
+      cardEl.addEventListener("click", () => startStandaloneDeck(cardEl.getAttribute("data-open-deck")));
+      cardEl.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          startStandaloneDeck(cardEl.getAttribute("data-open-deck"));
+        }
+      });
+    });
+  }
+
+  // =====================================================================
+  // 9. ROUND-BASED ARC BUILDER, TRANSITION GATES & AFTER HOURS
+  // =====================================================================
+  function createCardQueueEntry(card, level = null, arcCardIndex = null, isWildcard = false, roundNum = null) {
+    return {
+      kind: "card", cardId: card.id, deckId: card.deckId, source: card.source || "BASE",
+      level: level || getDeck(card.deckId).level || null, arcCardIndex, roundNum,
+      isWildcard: !!isWildcard, dealt: false, speaker: "", todChoice: null,
+      resolvedHtml: "", resolvedPlain: "", resolvedTruthHtml: "", resolvedTruthPlain: "",
+      resolvedDareHtml: "", resolvedDarePlain: "", targetName: "",
+      digPrompt: "", digSource: "", mindState: null, voteState: null
+    };
+  }
+
+  function buildLevelSegmentQueue(level, roundsCount, includeWildcards, cadence, usedIds, startCardIndex, startRoundNum = 1) {
+    const seg = [];
+    const levelClassicDeckIds = DECKS.filter(d => d.kind === "classic" && d.level === level).map(d => d.id);
+    const effectiveWildcards = includeWildcards ? getEffectiveWildcards() : [];
+    const lapSize = getTurnLapSize(getActivePlayers().length);
+    const interval = getWildcardInterval(cadence);
+    let cardCounter = startCardIndex;
+
+    for (let offset = 0; offset < roundsCount; offset++) {
+      const r = startRoundNum + offset;
+      for (let s = 0; s < lapSize; s++) {
+        cardCounter++;
+        let picked = drawOrderedCardsFromPool(levelClassicDeckIds, 1, usedIds)[0]
+          || drawOrderedCardsFromPool(levelClassicDeckIds, 1, new Set())[0];
+        if (picked) {
+          usedIds.add(picked.id);
+          seg.push(createCardQueueEntry(picked, level, cardCounter, false, r));
+        }
+      }
+      if (effectiveWildcards.length > 0 && (r % interval === 0)) {
+        cardCounter++;
+        let wcPicked = drawOrderedCardsFromPool(effectiveWildcards, 1, usedIds)[0]
+          || drawOrderedCardsFromPool(effectiveWildcards, 1, new Set())[0];
+        if (wcPicked) {
+          usedIds.add(wcPicked.id);
+          seg.push(createCardQueueEntry(wcPicked, level, cardCounter, true, r));
+        }
+      }
+    }
+    return { items: seg, nextCardIndex: cardCounter };
+  }
+
+  function buildClassicArcQueue(pace, roundsPerLevel) {
+    const queue = [];
+    const usedIds = new Set();
+    let cardCounter = 0;
+
+    [1, 2, 3].forEach(lvl => {
+      queue.push({ kind: "milestone", level: lvl, tag: LEVEL_INFO[lvl].tag, name: LEVEL_INFO[lvl].name, desc: LEVEL_INFO[lvl].desc });
+      const built = buildLevelSegmentQueue(lvl, roundsPerLevel, state.includeWildcards, state.wildcardCadence, usedIds, cardCounter);
+      cardCounter = built.nextCardIndex;
+      queue.push(...built.items);
+      queue.push({ kind: "gate", level: lvl, roundsCompleted: roundsPerLevel, nextLevel: lvl < 3 ? lvl + 1 : null, isPreFinal: lvl === 3 });
+    });
+
+    queue.push({ kind: "final", level: 3, dealt: false, rawText: "", resolvedHtml: "" });
+    return queue;
+  }
+
+  function appendOneMoreRoundToLevel(targetLevel) {
+    if (!session || session.mode !== "arc" || !state.guidedSession) return;
+    const usedIds = new Set(session.queue.filter(q => q.kind === "card").map(q => q.cardId));
+    let prevCardNum = 0;
+    for (let i = session.cursor; i >= 0; i--) {
+      if (session.queue[i] && session.queue[i].kind === "card" && typeof session.queue[i].arcCardIndex === "number") {
+        prevCardNum = session.queue[i].arcCardIndex;
+        break;
+      }
+    }
+
+    const currentRounds = (state.guidedSession.levelRounds && state.guidedSession.levelRounds[targetLevel])
+      || getEffectiveRoundsPerLevel(state.guidedSession.pace, getActivePlayers().length);
+    const nextRoundNum = currentRounds + 1;
+
+    const curGate = getCurrentQueueItem();
+    if (curGate && curGate.kind === "gate") curGate.roundsCompleted = nextRoundNum;
+
+    const built = buildLevelSegmentQueue(targetLevel, 1, state.includeWildcards, state.wildcardCadence, usedIds, prevCardNum, nextRoundNum);
+
+    session.queue.splice(session.cursor, 0, ...built.items);
+    renumberArcCardIndices(session.queue);
+
+    if (!state.guidedSession.levelRounds) state.guidedSession.levelRounds = { 1: currentRounds, 2: currentRounds, 3: currentRounds };
+    state.guidedSession.levelRounds[targetLevel] = nextRoundNum;
+
+    syncGuidedSession();
+    toast(`Added Round ${nextRoundNum} to ${LEVEL_INFO[targetLevel].name}`);
+    activateCurrentQueueItem();
+  }
+
+  function appendAfterHoursChunk(encountersCount = 4) {
+    if (!session || !state.guidedSession) return;
+    const level3DeckIds = ["d05", "d06"];
+    const activeWildcards = state.includeWildcards ? getEffectiveWildcards() : [];
+    const usedIds = new Set(session.queue.filter(q => q.kind === "card").map(q => q.cardId));
+    const startIdx = session.queue.filter(q => q.kind === "card").length;
+    const newEntries = [];
+
+    for (let i = 0; i < encountersCount; i++) {
+      const useWildcard = activeWildcards.length > 0 && (i % 2 === 1);
+      const pool = useWildcard ? activeWildcards : level3DeckIds;
+      const picked = drawOrderedCardsFromPool(pool, 1, usedIds)[0] || drawOrderedCardsFromPool(pool, 1, new Set())[0];
+      if (picked) {
+        usedIds.add(picked.id);
+        newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, useWildcard, null));
+      }
+    }
+
+    if (newEntries.length > 0) {
+      const insertAt = session.cursor + 1;
+      session.queue.splice(insertAt, 0, ...newEntries);
+      state.guidedSession.afterHours = true;
+      session.cursor = insertAt;
+      syncGuidedSession();
+      activateCurrentQueueItem();
+    }
+  }
+
+  function appendLightenItUpPartyRound() {
+    if (!session || !state.guidedSession) return;
+    const partyPool = getEffectiveWildcards().length > 0 ? getEffectiveWildcards() : ALL_WILDCARD_IDS;
+    const lap = getTurnLapSize(getActivePlayers().length);
+    const usedIds = new Set(session.queue.filter(q => q.kind === "card").map(q => q.cardId));
+    const startIdx = session.queue.filter(q => q.kind === "card").length;
+    const newEntries = [];
+
+    for (let i = 0; i < lap; i++) {
+      const picked = drawOrderedCardsFromPool(partyPool, 1, usedIds)[0] || drawOrderedCardsFromPool(partyPool, 1, new Set())[0];
+      if (picked) {
+        usedIds.add(picked.id);
+        newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, true, null));
+      }
+    }
+
+    if (newEntries.length > 0) {
+      const insertAt = session.cursor + 1;
+      session.queue.splice(insertAt, 0, ...newEntries);
+      state.guidedSession.afterHours = true;
+      session.cursor = insertAt;
+      syncGuidedSession();
+      toast(`Dealt 1 Party Encore round (${newEntries.length} ${newEntries.length === 1 ? "card" : "cards"})`);
+      activateCurrentQueueItem();
+    }
+  }
+
+  function startOrResumeArc() {
+    if (!state.guidedSession || !state.guidedSession.active) {
+      const rpl = getEffectiveRoundsPerLevel(state.arcPace, getActivePlayers().length);
+      state.guidedSession = {
+        active: true, pace: state.arcPace, roundsPerLevel: rpl,
+        levelRounds: { 1: rpl, 2: rpl, 3: rpl }, afterHours: false,
+        currentLevel: 1, turnCursor: 0,
+        queue: buildClassicArcQueue(state.arcPace, rpl),
+        cursor: 0, mindScores: {}
+      };
+      saveState();
+    } else {
+      ensurePreFinalGate(state.guidedSession);
+      saveState();
+    }
+    session = {
+      mode: "arc", deckId: null,
+      turnCursor: typeof state.guidedSession.turnCursor === "number" ? state.guidedSession.turnCursor : 0,
+      queue: state.guidedSession.queue, cursor: state.guidedSession.cursor,
+      mindScores: state.guidedSession.mindScores || {}
+    };
+    pendingDealAnim = "next";
+    showView("play");
+    activateCurrentQueueItem();
+  }
+
+  function startStandaloneDeck(deckId) {
+    const allCards = getDeckCards(deckId);
+    const seen = getSeenSet(deckId);
+    const unseen = allCards.filter(c => !seen.has(c.id));
+
+    if (unseen.length === 0) {
+      session = {
+        mode: "standalone", deckId, turnCursor: 0,
+        queue: efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, null, idx + 1, false, null)),
+        cursor: allCards.length, mindScores: {}
+      };
+      pendingDealAnim = "next";
+      showView("play");
+      renderCompleteStage();
+      return;
+    }
+
+    session = {
+      mode: "standalone", deckId, turnCursor: 0,
+      queue: shuffleArray(unseen).map((c, idx) => createCardQueueEntry(c, null, idx + 1, false, null)),
+      cursor: 0, mindScores: {}
+    };
+    pendingDealAnim = "next";
+    showView("play");
+    activateCurrentQueueItem();
+  }
+
+  function syncGuidedSession() {
+    if (session && session.mode === "arc" && state.guidedSession) {
+      state.guidedSession.queue = session.queue;
+      state.guidedSession.cursor = session.cursor;
+      state.guidedSession.turnCursor = typeof session.turnCursor === "number" ? session.turnCursor : 0;
+      state.guidedSession.mindScores = session.mindScores;
+      const cur = getCurrentQueueItem();
+      if (cur && cur.level) state.guidedSession.currentLevel = cur.level;
+      saveState();
+    }
+  }
+
+  function getCurrentQueueItem() {
+    if (!session || session.cursor < 0 || session.cursor >= session.queue.length) return null;
+    return session.queue[session.cursor];
+  }
+
+  function dealCardEntryIfNeeded(entry, forceNewSpeaker = false) {
+    const found = findCardById(entry.cardId);
+    const card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", truth: "", dare: "" };
+
+    if (!entry.dealt || forceNewSpeaker) {
+      entry.speaker = drawFixedTableSpeaker();
+
+      if (entry.deckId === "d08") {
+        const tRes = resolvePromptForCard(card.truth, entry.speaker);
+        const dRes = resolvePromptForCard(card.dare, entry.speaker);
+        entry.resolvedTruthHtml = tRes.html;
+        entry.resolvedTruthPlain = tRes.plain;
+        entry.resolvedDareHtml = dRes.html;
+        entry.resolvedDarePlain = dRes.plain;
+      } else {
+        const res = resolvePromptForCard(card.text, entry.speaker);
+        entry.resolvedHtml = res.html;
+        entry.resolvedPlain = res.plain;
+        entry.targetName = res.target;
+      }
+
+      if (entry.deckId === "d09" && (!entry.mindState || forceNewSpeaker)) {
+        entry.mindState = {
+          beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
+          target: entry.targetName || entry.speaker || "Friend"
+        };
+      }
+
+      if (entry.deckId === "d11" && !entry.voteState) {
+        const counts = {};
+        getActivePlayers().forEach(p => { counts[p] = 0; });
+        entry.voteState = { counts, total: 0, revealed: false };
+      }
+
+      if (!entry.dealt) {
+        markSeen(entry.deckId, entry.cardId);
+        entry.dealt = true;
+      }
+      syncGuidedSession();
+      saveState();
+    }
+  }
+
+  // =====================================================================
+  // 10. PLAY STAGE RENDERING, GATES, AFTER HOURS & PARTY MECHANICS
+  // =====================================================================
+  function showView(viewName) {
+    stopHotSeatTimer();
+    const isPlay = viewName === "play";
+    setVis("homeView", viewName === "home");
+    setVis("playView", isPlay);
+    setVis("topBarLeft", isPlay);
+    if ($("topBar")) $("topBar").classList.toggle("is-play", isPlay);
+    if ($("playersBtn")) $("playersBtn").classList.toggle("icon-only", isPlay);
+    if (viewName === "home") renderHome();
+  }
+
+  function setStage(mode) {
+    stopHotSeatTimer();
+    stageMode = mode;
+    setVis("stageCard", mode === "card");
+    setVis("stageTod", mode === "tod");
+    setVis("stageMilestone", mode === "milestone");
+    setVis("stageGate", mode === "gate");
+    setVis("stageFinal", mode === "final");
+    setVis("stageComplete", mode === "complete");
+
+    const anim = pendingDealAnim;
+    pendingDealAnim = null;
+    const deckEl = $("physicalDeck");
+    if (anim && deckEl) {
+      deckEl.classList.remove("anim-next", "anim-back");
+      void deckEl.offsetWidth;
+      deckEl.classList.add(anim === "back" ? "anim-back" : "anim-next");
+    }
+
+    renderPlayChrome();
+  }
+
+  function activateCurrentQueueItem() {
+    if (!session) return;
+    if (session.cursor >= session.queue.length) {
+      if (session.mode === "arc" && state.guidedSession && state.guidedSession.afterHours) {
+        appendAfterHoursChunk(4);
+        return;
+      }
+      if (session.mode === "arc") {
+        session.cursor = session.queue.length - 1;
+        activateCurrentQueueItem();
+        return;
+      }
+      renderCompleteStage();
+      return;
+    }
+
+    const item = getCurrentQueueItem();
+    if (!item) return;
+
+    if (item.kind === "milestone") { renderMilestoneStage(item); return; }
+    if (item.kind === "gate") { renderGateStage(item); return; }
+    if (item.kind === "final") { renderFinalStage(item, false); return; }
+
+    dealCardEntryIfNeeded(item, false);
+
+    if (item.deckId === "d08" && !item.todChoice) {
+      $("todFootRight").textContent = item.arcCardIndex ? `CARD ${item.arcCardIndex}` : `CARD ${session.cursor + 1}`;
+      setStage("tod");
+      return;
+    }
+
+    renderCardStage(item);
+  }
+
+  function getMindTotalScoreCount() {
+    if (!session || !session.mindScores) return 0;
+    return Object.values(session.mindScores).reduce((sum, v) => sum + (Number(v) || 0), 0);
+  }
+
+  function renderPlayChrome() {
+    if (!session) return;
+    const item = getCurrentQueueItem();
+
+    if (session.mode === "arc") {
+      const isAH = !!(state.guidedSession && state.guidedSession.afterHours);
+      const paceTag = isAH ? "AFTER HOURS" : (state.guidedSession && state.guidedSession.pace === "quick" ? "QUICK ARC" : "FULL ARC");
+      const totalCards = session.queue.filter(q => q.kind === "card").length;
+      const curLvl = (item && item.level) || 1;
+      $("railLeft").textContent = `${paceTag} // LEVEL ${curLvl}: ${LEVEL_INFO[curLvl].name.toUpperCase()}`;
+
+      if (stageMode === "milestone") $("railRight").textContent = "MILESTONE";
+      else if (stageMode === "gate") $("railRight").textContent = "ROUND GATE";
+      else if (stageMode === "final") $("railRight").textContent = "CLOSING RITUAL";
+      else if (stageMode === "complete") $("railRight").textContent = "NIGHT SUMMARY";
+      else if (item && item.arcCardIndex) {
+        const roundTag = item.isWildcard ? "WILDCARD" : (item.roundNum ? `R${item.roundNum}` : "");
+        $("railRight").textContent = roundTag ? `CARD ${item.arcCardIndex} OF ${totalCards} \u2022 ${roundTag}` : `CARD ${item.arcCardIndex} OF ${totalCards}`;
+      } else {
+        $("railRight").textContent = `${totalCards} CARDS`;
+      }
+      setVis("resetDeckTopBtn", false);
+    } else {
+      $("railLeft").textContent = getDeck(session.deckId).title.toUpperCase();
+      $("railRight").textContent = stageMode === "complete" ? "DECK COMPLETE" : `CARD ${session.cursor + 1} OF ${session.queue.length}`;
+      setVis("resetDeckTopBtn", true);
+    }
+
+    const showMindScore = (session.mode === "standalone" && session.deckId === "d09") || getMindTotalScoreCount() > 0;
+    setVis("mindScorePill", showMindScore);
+    if (showMindScore) {
+      const entries = Object.entries(session.mindScores || {}).filter(([, pts]) => pts > 0).sort((a, b) => b[1] - a[1]);
+      $("mindScorePill").textContent = entries.length > 0
+        ? `\uD83E\uDDE0 ${entries[0][0]}: ${entries[0][1]} pt${entries[0][1] === 1 ? "" : "s"}`
+        : `\uD83E\uDDE0 Score: 0`;
+    }
+
+    const isActiveCardStage = stageMode === "card" || stageMode === "tod";
+    setVis("digBtn", isActiveCardStage);
+    setVis("plusFiveTopBtn", isActiveCardStage);
+    const swipeHintEl = document.querySelector(".swipe-hint");
+    if (swipeHintEl) {
+      swipeHintEl.hidden = !isActiveCardStage;
+      swipeHintEl.classList.toggle("hidden", !isActiveCardStage);
+    }
+
+    const showSpeaker = getActivePlayers().length >= 2 && isActiveCardStage && item && item.speaker;
+    setVis("turnBanner", showSpeaker);
+    if (showSpeaker) $("turnBannerText").textContent = `${item.speaker}'s Turn`;
+
+    $("digBtn").disabled = !(stageMode === "card" && !digLoading);
+    $("digModeBadge").textContent = (state.geminiApiKey || "").trim() ? "GEMINI AI" : "FOLLOW-UP";
+
+    $("backBtn").disabled = session.cursor <= 0 && stageMode !== "complete";
+    if (stageMode === "milestone") $("nextBtn").innerHTML = `START LEVEL ${(item && item.level) || 1} &rarr;`;
+    else if (stageMode === "gate") $("nextBtn").innerHTML = item && item.isPreFinal ? `THE FINAL CARD &rarr;` : `NEXT LEVEL &rarr;`;
+    else if (stageMode === "final") $("nextBtn").innerHTML = `NIGHT SUMMARY &rarr;`;
+    else if (stageMode === "complete") $("nextBtn").innerHTML = session.mode === "arc" ? `END NIGHT &rarr;` : `BACK TO DECKS &rarr;`;
+    else $("nextBtn").innerHTML = `NEXT CARD &rarr;`;
+  }
+
+  function renderMilestoneStage(item) {
+    const activeCount = getActivePlayers().length;
+    const rpl = (state.guidedSession && state.guidedSession.levelRounds && state.guidedSession.levelRounds[item.level]) || getEffectiveRoundsPerLevel(state.arcPace, activeCount);
+    $("msBadge").textContent = item.tag;
+    $("msCount").textContent = `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"}`;
+    $("msSub").textContent = `ENTERING LEVEL ${item.level} OF 3`;
+    $("msTitle").textContent = item.name;
+    $("msDesc").textContent = item.desc;
+    $("msFootLeft").textContent = activeCount > 0
+      ? `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} \u2022 ${rpl * activeCount} TURN CARDS`
+      : `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} PER LEVEL`;
+    setStage("milestone");
+  }
+
+  function renderGateStage(item) {
+    const activeCount = getActivePlayers().length;
+    const lvl = item.level || 1;
+    const rpl = (state.guidedSession && state.guidedSession.levelRounds && state.guidedSession.levelRounds[lvl]) || item.roundsCompleted || getEffectiveRoundsPerLevel(state.arcPace, activeCount);
+    const nextRoundNum = rpl + 1;
+    const lap = getTurnLapSize(activeCount);
+
+    $("gateBadge").textContent = `LEVEL ${lvl} \u2022 ${LEVEL_INFO[lvl].name.toUpperCase()}`;
+    $("gateRoundsTag").textContent = `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} DONE`;
+    $("gateSub").textContent = item.isPreFinal ? "REFLECTION LAPS COMPLETE" : "ROUND ROTATION COMPLETE";
+    $("gateTitle").textContent = "Want 1 More Round Here?";
+    $("gateDesc").textContent = item.isPreFinal
+      ? `Add Round ${nextRoundNum} (+${lap} ${lap === 1 ? "card" : "cards"}) in Reflection, or step forward to draw The Final Card.`
+      : `Add Round ${nextRoundNum} (+${lap} ${lap === 1 ? "card" : "cards"}) in ${LEVEL_INFO[lvl].name}, or advance to Level ${item.nextLevel}: ${LEVEL_INFO[item.nextLevel].name}.`;
+
+    $("gateAddRoundBtn").textContent = `+1 More Round Here (Round ${nextRoundNum})`;
+    $("gateAdvanceBtn").innerHTML = item.isPreFinal
+      ? `Draw The Final Card &rarr;`
+      : `Advance to Level ${item.nextLevel} &rarr;`;
+    setStage("gate");
+  }
+
+  function renderFinalStage(item, forceNew = false) {
+    if (!item.dealt || forceNew || !item.resolvedHtml) {
+      const pool = FINAL_CARDS.filter(t => t !== item.rawText);
+      const raw = (pool.length > 0 ? pool : FINAL_CARDS)[Math.floor(Math.random() * (pool.length || FINAL_CARDS.length))];
+      const speaker = getActivePlayers().length >= 2 ? peekNextTableSpeaker() : "";
+      item.rawText = raw;
+      item.resolvedHtml = resolvePromptForCard(raw, speaker).html;
+      item.dealt = true;
+      syncGuidedSession();
+    }
+    $("finalPromptText").innerHTML = item.resolvedHtml;
+    setStage("final");
+  }
+
+  function renderCompleteStage() {
+    if (session && session.mode === "arc") {
+      const dealtCards = session.queue.filter(q => q.kind === "card" && q.dealt).length;
+      const wildcardsPlayed = session.queue.filter(q => q.kind === "card" && q.dealt && q.isWildcard).length;
+      const isAH = !!(state.guidedSession && state.guidedSession.afterHours);
+
+      $("compDeckBadge").textContent = isAH ? "AFTER HOURS OVERTIME" : "NIGHT COMPLETE";
+      $("compRightTag").textContent = `${dealtCards} CARDS DEALT`;
+      $("compSubTag").textContent = isAH ? "UNLIMITED LATE-NIGHT ROTATION" : "CLASSIC ARC FINISHED";
+      $("compTitle").textContent = isAH ? "Still Up & Talking" : "Night Complete";
+      $("compDesc").textContent = "Keep the table rolling with endless After Hours prompts, do a lighthearted Party Encore round, or wrap up the night.";
+
+      $("compStatsMount").innerHTML = `
+        <div class="mind-standings-card" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;">
+          <div><div class="micro" style="opacity:0.78;">CARDS PLAYED</div><div style="font-family:var(--font-display);font-size:1.25rem;font-weight:800;color:var(--gold);margin-top:2px;">${dealtCards}</div></div>
+          <div><div class="micro" style="opacity:0.78;">WILDCARD BEATS</div><div style="font-family:var(--font-display);font-size:1.25rem;font-weight:800;color:var(--gold);margin-top:2px;">${wildcardsPlayed}</div></div>
+        </div>
+      `;
+      $("compStandingsMount").innerHTML = renderMindStandingsHtml();
+      $("compActionsMount").innerHTML = `
+        <button id="afterHoursEnterBtn" type="button" class="btn-gold btn-full">Enter After Hours &infin;</button>
+        <button id="lightenUpPartyBtn" type="button" class="btn-next btn-full" style="padding:12px;">Lighten It Up (1 Round of Party Mode)</button>
+        <button id="endNightBtn" type="button" class="pill-mini btn-full" style="justify-content:center;padding:11px;">End Night &amp; Return Home</button>
+      `;
+      on("afterHoursEnterBtn", "click", () => { pendingDealAnim = "next"; appendAfterHoursChunk(4); });
+      on("lightenUpPartyBtn", "click", () => { pendingDealAnim = "next"; appendLightenItUpPartyRound(); });
+      on("endNightBtn", "click", finishClassicArc);
+    } else {
+      const deck = getDeck(session.deckId);
+      $("compDeckBadge").textContent = deck.title.toUpperCase();
+      $("compRightTag").textContent = "100% PLAYED";
+      $("compSubTag").textContent = "ALL CARDS DEALT";
+      $("compTitle").textContent = `${deck.title} Complete!`;
+      $("compDesc").textContent = "Generate 5 fresh AI cards for this deck, reshuffle your favorites, or head back home.";
+      $("compStatsMount").innerHTML = "";
+      $("compStandingsMount").innerHTML = renderMindStandingsHtml();
+      $("compActionsMount").innerHTML = `
+        <button id="compPlusFiveBtn" type="button" class="btn-next btn-full" style="padding:13px;">Generate +5 More Cards</button>
+        <button id="compResetDeckBtn" type="button" class="pill-mini btn-full" style="justify-content:center;padding:11px;">Reset &amp; Reshuffle This Deck</button>
+        <button id="compHomeBtn" type="button" class="pill-mini btn-full" style="justify-content:center;padding:11px;">Back to Decks</button>
+      `;
+      on("compPlusFiveBtn", "click", generatePlusFiveCards);
+      on("compResetDeckBtn", "click", () => { resetSingleDeckSeen(deck.id); startStandaloneDeck(deck.id); toast(`${deck.title} reshuffled`); });
+      on("compHomeBtn", "click", () => showView("home"));
+      updatePlusFiveButtonsUI();
+    }
+    setStage("complete");
+  }
+
+  function renderMindStandingsHtml() {
+    if (!session) return "";
+    let missedCount = 0;
+    let playedRounds = 0;
+    session.queue.forEach(q => {
+      if (q.mindState && q.mindState.result) {
+        playedRounds++;
+        if (q.mindState.result === "missed") missedCount++;
+      }
+    });
+
+    const hasPoints = Object.values(session.mindScores || {}).some(v => (Number(v) || 0) > 0);
+    if (playedRounds === 0 && !hasPoints) return "";
+
+    const scores = Object.assign({}, session.mindScores || {});
+    state.players.forEach(p => { if (typeof scores[p] !== "number") scores[p] = 0; });
+    const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    const maxPts = Math.max(1, sorted[0] ? sorted[0][1] : 1);
+    const rows = sorted.map(([name, pts]) => {
+      const pct = pts > 0 ? Math.round((pts / maxPts) * 100) : 0;
+      return `<div class="mind-standings-row"><div class="mind-standings-top"><span>${esc(name)}</span><span>${pts} ${pts === 1 ? "pt" : "pts"}</span></div><div class="mind-standings-track"><div class="mind-standings-fill" style="width:${pct}%"></div></div></div>`;
+    }).join("");
+    return `<div class="mind-standings-card"><div class="micro" style="color:var(--gold);">MIND READER STANDINGS</div>${rows || `<div style="font-size:0.82rem;margin-top:6px;">No points scored — every secret stumped the table!</div>`}<div class="micro" style="margin-top:10px;opacity:0.78;">ROUNDS SCORED: ${playedRounds} &bull; STUMPED: ${missedCount}</div></div>`;
+  }
+
+  function renderCardStage(entry) {
+    const deck = getDeck(entry.deckId);
+    const badge = $("cardDeckBadge");
+    badge.textContent = deck.title.toUpperCase();
+    badge.classList.toggle("wildcard-badge", !!entry.isWildcard);
+
+    const isStarred = state.starredIds.includes(entry.cardId);
+    $("cardStarBtn").innerHTML = isStarred ? "&#9733;" : "&#9734;";
+    $("cardStarBtn").classList.toggle("starred", isStarred);
+
+    const showSrc = entry.source && entry.source !== "BASE";
+    setVis("cardSourceBadge", showSrc);
+    if (showSrc) $("cardSourceBadge").textContent = entry.source;
+
+    if (entry.deckId === "d08") {
+      setVis("cardSubTag", true);
+      $("cardSubTag").textContent = entry.todChoice === "dare" ? "LOCKED IN: DARE" : "LOCKED IN: TRUTH";
+      $("cardPromptText").innerHTML = entry.todChoice === "dare" ? entry.resolvedDareHtml : entry.resolvedTruthHtml;
+    } else {
+      setVis("cardSubTag", false);
+      $("cardPromptText").innerHTML = entry.resolvedHtml;
+    }
+
+    $("cardDigMount").innerHTML = entry.digPrompt
+      ? `<div class="dig-reveal-box"><div class="dig-reveal-label">&#9670; ${esc(entry.digSource || "DIG DEEPER")}</div><div class="dig-reveal-text">${esc(entry.digPrompt)}</div></div>`
+      : "";
+
+    $("cardFootLeft").textContent = isStarred ? "\u2605 STARRED (2.5x BOOST)" : (entry.isWildcard ? "BETWEEN-ROUND WILDCARD" : "");
+    $("cardFootRight").textContent = entry.arcCardIndex ? `CARD ${entry.arcCardIndex}` : `CARD ${session.cursor + 1}`;
+
+    renderCardWidget(entry);
+    setStage("card");
+  }
+
+  function renderCardWidget(entry) {
+    const mount = $("cardWidgetMount");
+    mount.innerHTML = "";
+
+    if (entry.deckId === "d09" && entry.mindState) {
+      const ms = entry.mindState;
+      if (ms.beat === 1) {
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--ink-muted);">BEAT 1 &bull; ${esc(ms.target.toUpperCase())} LOCKS IN SECRET</div><div class="mind-input-wrap"><input id="mindSecretInput" type="${ms.showSecret ? "text" : "password"}" maxlength="48" class="field-input" placeholder="Type secret answer..." value="${esc(ms.secret)}" /><button id="mindEyeBtn" type="button" class="mind-eye-btn">${ms.showSecret ? "Hide" : "Show"}</button></div><button id="mindLockBtn" type="button" class="btn-primary btn-full" style="margin-top:10px;padding:11px 14px;font-size:0.75rem;">Lock In Secret</button></div>`;
+        on("mindEyeBtn", "click", () => { ms.secret = $("mindSecretInput").value || ""; ms.showSecret = !ms.showSecret; renderCardWidget(entry); });
+        on("mindLockBtn", "click", () => {
+          const val = ($("mindSecretInput").value || "").trim();
+          if (!val) { toast("Enter a secret answer first"); return; }
+          ms.secret = val; ms.showSecret = false; ms.beat = 2; syncGuidedSession(); renderCardWidget(entry);
+        });
+        on("mindSecretInput", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("mindLockBtn").click(); } });
+      } else if (ms.beat === 2) {
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--accent);">&#128274; SECRET LOCKED &bull; MAKE YOUR GUESS OUT LOUD</div><div style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 10px;">Once ${esc(entry.speaker || "the table")} locks in a spoken guess, reveal the answer!</div><button id="mindRevealBtn" type="button" class="btn-primary btn-full" style="padding:11px 14px;font-size:0.75rem;">Reveal Secret Answer &rarr;</button></div>`;
+        on("mindRevealBtn", "click", () => { ms.beat = 3; syncGuidedSession(); renderCardWidget(entry); });
+      } else if (ms.beat === 3) {
+        const guesserName = entry.speaker || "Table";
+        if (!ms.result) {
+          mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button id="mindMatchBtn" type="button" class="btn-primary" style="padding:10px 8px;font-size:0.73rem;">Nailed It (+1)</button><button id="mindMissBtn" type="button" class="btn-outline" style="padding:10px 8px;font-size:0.73rem;">Missed It</button></div></div>`;
+          on("mindMatchBtn", "click", () => {
+            ms.result = "matched"; ms.scorer = guesserName;
+            if (!session.mindScores) session.mindScores = {};
+            session.mindScores[guesserName] = (session.mindScores[guesserName] || 0) + 1;
+            ms.stake = `+1 point to ${guesserName}! ${ms.target} shares the 15-second story behind "${ms.secret}".`;
+            syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
+          });
+          on("mindMissBtn", "click", () => {
+            ms.result = "missed";
+            ms.stake = MIND_STAKES_MISSED[Math.floor(Math.random() * MIND_STAKES_MISSED.length)].replace(/\{target\}/g, ms.target);
+            syncGuidedSession(); renderCardWidget(entry);
+          });
+        } else {
+          const badge = ms.result === "matched" ? `NAILED IT! +1 PT (${esc(ms.scorer.toUpperCase())})` : "MISSED IT \u2022 FACE THE STAKES";
+          mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div class="micro" style="color:var(--accent);">${badge}</div><div style="font-size:0.84rem;font-weight:700;color:var(--ink-primary);margin-top:6px;line-height:1.4;">${esc(ms.stake)}</div></div>`;
+        }
+      }
+      return;
+    }
+
+    if (entry.deckId === "d11") {
+      const activePlayers = getActivePlayers();
+      if (activePlayers.length < 3) {
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div style="font-size:0.82rem;color:var(--ink-muted);font-weight:700;line-height:1.42;">Point on the count of 3 — or add 3+ friends for live secret-ballot vote bars!</div><button id="voteAddPlayersBtn" type="button" class="btn-outline" style="margin-top:9px;padding:7px 14px;font-size:0.74rem;">Add 3+ Friends</button></div>`;
+        on("voteAddPlayersBtn", "click", () => { renderPlayersModal(); openModal("playersModal"); });
+        return;
+      }
+      if (!entry.voteState) {
+        const counts = {};
+        activePlayers.forEach(p => { counts[p] = 0; });
+        entry.voteState = { counts, total: 0, revealed: false };
+      }
+      const vs = entry.voteState;
+      activePlayers.forEach(p => { if (typeof vs.counts[p] !== "number") vs.counts[p] = 0; });
+
+      if (!vs.revealed) {
+        const chips = activePlayers.map(p => `<button type="button" class="choice-chip" data-cast-vote="${esc(p)}">${esc(p)}</button>`).join("");
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="micro" style="color:var(--ink-muted);">PASS &amp; TAP TO VOTE</span><span class="micro" style="color:var(--accent);">VOTES: ${vs.total}</span></div><div class="chip-grid">${chips}</div><div style="display:flex;gap:8px;margin-top:12px;"><button id="voteResetBtn" type="button" class="btn-outline" style="padding:9px 12px;font-size:0.74rem;">Clear</button><button id="voteRevealBtn" type="button" class="btn-primary" style="flex:1;padding:9px 14px;font-size:0.74rem;" ${vs.total === 0 ? "disabled" : ""}>Reveal Table Vote &rarr;</button></div></div>`;
+        mount.querySelectorAll("[data-cast-vote]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const p = btn.getAttribute("data-cast-vote");
+            vs.counts[p] = (vs.counts[p] || 0) + 1; vs.total++;
+            syncGuidedSession(); toast(`Vote locked in (${vs.total})`); renderCardWidget(entry);
+          });
+        });
+        on("voteResetBtn", "click", () => { activePlayers.forEach(p => { vs.counts[p] = 0; }); vs.total = 0; syncGuidedSession(); renderCardWidget(entry); });
+        on("voteRevealBtn", "click", () => { vs.revealed = true; syncGuidedSession(); renderCardWidget(entry); });
+      } else {
+        const sorted = activePlayers.map(p => ({ name: p, count: vs.counts[p] || 0 })).sort((a, b) => b.count - a.count);
+        const topCount = sorted.length > 0 ? sorted[0].count : 0;
+        const winners = sorted.filter(x => x.count === topCount && topCount > 0).map(x => x.name);
+        const winnerBanner = winners.length > 0 ? `<div class="micro" style="color:var(--accent);margin-bottom:8px;">TOP VOTE: ${esc(winners.join(" & ").toUpperCase())}</div>` : "";
+        const bars = sorted.map(item => {
+          const pct = vs.total > 0 ? Math.round((item.count / vs.total) * 100) : 0;
+          return `<div class="vote-bar-row"><div class="vote-bar-head"><span>${esc(item.name)}</span><span>${item.count} (${pct}%)</span></div><div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div></div>`;
+        }).join("");
+        mount.innerHTML = `<div class="interactive-zone">${winnerBanner}${bars}<button id="voteAgainBtn" type="button" class="btn-outline btn-full" style="margin-top:10px;padding:8px;font-size:0.74rem;">New Vote</button></div>`;
+        on("voteAgainBtn", "click", () => { activePlayers.forEach(p => { vs.counts[p] = 0; }); vs.total = 0; vs.revealed = false; syncGuidedSession(); renderCardWidget(entry); });
+      }
+      return;
+    }
+
+    if (entry.deckId === "d12") {
+      hotSeatRemaining = 30;
+      hotSeatRunning = false;
+      renderHotSeatWidget(mount);
+    }
+  }
+
+  function renderHotSeatWidget(mount) {
+    const secs = String(hotSeatRemaining).padStart(2, "0");
+    const pct = Math.round((hotSeatRemaining / 30) * 100);
+    const expired = hotSeatRemaining === 0;
+    mount.innerHTML = `<div class="interactive-zone${expired ? " timer-expired" : ""}"><div class="timer-row"><span class="timer-readout">${expired ? "TIME'S UP!" : `00:${secs}`}</span><div style="display:flex;gap:8px;"><button id="hotSeatToggleBtn" type="button" class="btn-primary" style="padding:8px 14px;font-size:0.74rem;" ${expired ? "disabled" : ""}>${hotSeatRunning ? "Pause" : (hotSeatRemaining === 30 ? "Start 30s" : "Resume")}</button><button id="hotSeatResetBtn" type="button" class="btn-outline" style="padding:8px 12px;font-size:0.74rem;">Reset</button></div></div><div class="prog-track" style="margin-top:10px;"><div class="prog-fill" style="width:${pct}%"></div></div></div>`;
+
+    on("hotSeatToggleBtn", "click", () => {
+      unlockAudioOnUserGesture();
+      if (hotSeatRemaining <= 0) return;
+      if (hotSeatRunning) {
+        stopHotSeatTimer();
+        renderHotSeatWidget(mount);
+      } else {
+        hotSeatRunning = true;
+        renderHotSeatWidget(mount);
+        hotSeatInterval = setInterval(() => {
+          hotSeatRemaining = Math.max(0, hotSeatRemaining - 1);
+          if (hotSeatRemaining === 0) { stopHotSeatTimer(); playHotSeatBuzzer(); toast("Time's up! 00:00"); }
+          renderHotSeatWidget(mount);
+        }, 1000);
+      }
+    });
+    on("hotSeatResetBtn", "click", () => { unlockAudioOnUserGesture(); stopHotSeatTimer(); hotSeatRemaining = 30; renderHotSeatWidget(mount); });
+  }
+
+  // =====================================================================
+  // 11. MODALS: PLAYERS (FIXED SEAT ORDER & SIT OUT), WILDCARDS, SETTINGS
+  // =====================================================================
+  function movePlayerSeat(fromIdx, toIdx) {
+    if (toIdx < 0 || toIdx >= state.players.length || fromIdx === toIdx) return;
+    const [moved] = state.players.splice(fromIdx, 1);
+    state.players.splice(toIdx, 0, moved);
+    saveState();
+    renderPlayersModal();
+    renderHome();
+    if (session) renderPlayChrome();
+  }
+
+  function removePlayerAt(removedIdx) {
+    if (removedIdx < 0 || removedIdx >= state.players.length) return;
+    const [removedName] = state.players.splice(removedIdx, 1);
+    state.sittingOut = (state.sittingOut || []).filter(p => p !== removedName);
+
+    const totalLen = state.players.length;
+    const adjustCursor = obj => {
+      if (!obj || typeof obj.turnCursor !== "number") return;
+      if (totalLen === 0) {
+        obj.turnCursor = 0;
+      } else if (removedIdx < obj.turnCursor) {
+        obj.turnCursor = Math.max(0, obj.turnCursor - 1);
+      } else if (obj.turnCursor >= totalLen) {
+        obj.turnCursor = obj.turnCursor % totalLen;
+      }
+    };
+    adjustCursor(session);
+    adjustCursor(state.guidedSession);
+
+    pruneFocusPairsAndMemory();
+    if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
+    saveState();
+    renderPlayersModal();
+    renderHome();
+    if (session) renderPlayChrome();
+  }
+
+  function toggleSitOut(playerName) {
+    if (!state.players.includes(playerName)) return;
+    if (!Array.isArray(state.sittingOut)) state.sittingOut = [];
+    const isOut = state.sittingOut.includes(playerName);
+    state.sittingOut = isOut
+      ? state.sittingOut.filter(p => p !== playerName)
+      : [...state.sittingOut, playerName];
+
+    if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
+
+    saveState();
+    renderPlayersModal();
+    renderHome();
+    if (session) {
+      renderPlayChrome();
+      const cur = getCurrentQueueItem();
+      if (stageMode === "card" && cur && cur.deckId === "d11") {
+        renderCardWidget(cur);
+      }
+    }
+    toast(isOut ? `${playerName} rejoined` : `${playerName} sitting out`);
+  }
+
+  function renderPlayersModal() {
+    const list = $("playersModalList");
+    if (state.players.length === 0) {
+      list.innerHTML = `<div style="text-align:center;color:var(--ink-muted);font-size:0.86rem;padding:24px 8px;">No friends added yet. Add names to personalize prompts, pace full table rounds, and unlock Table Vote.</div>`;
+      return;
+    }
+
+    const noteHtml = state.players.length >= 2
+      ? `<div class="seat-order-note">Turns follow this exact table order (1 &rarr; 2 &rarr; 3&hellip;)</div>`
+      : "";
+
+    const outSet = new Set(state.sittingOut || []);
+    const rowsHtml = state.players.map((p, idx) => {
+      const isOut = outSet.has(p);
+      return `
+        <div class="seat-row${isOut ? " sitting-out" : ""}">
+          <div class="seat-left">
+            <span class="seat-num">${idx + 1}</span>
+            <span class="seat-name">${esc(p)}${isOut ? `<span class="seat-sit-tag">SITTING OUT</span>` : ""}</span>
+          </div>
+          <div class="seat-actions">
+            <button type="button" class="seat-sit-btn" data-toggle-sit="${esc(p)}">${isOut ? "Rejoin" : "Sit out"}</button>
+            <button type="button" class="seat-ctrl-btn" data-move-up="${idx}" aria-label="Move ${esc(p)} up" ${idx === 0 ? "disabled" : ""}>&uarr;</button>
+            <button type="button" class="seat-ctrl-btn" data-move-down="${idx}" aria-label="Move ${esc(p)} down" ${idx === state.players.length - 1 ? "disabled" : ""}>&darr;</button>
+            <button type="button" class="seat-ctrl-btn remove" data-remove-player="${idx}" aria-label="Remove ${esc(p)}">&times;</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    list.innerHTML = `${noteHtml}<div class="seat-list">${rowsHtml}</div>`;
+
+    list.querySelectorAll("[data-toggle-sit]").forEach(btn => {
+      btn.addEventListener("click", () => toggleSitOut(btn.getAttribute("data-toggle-sit")));
+    });
+    list.querySelectorAll("[data-move-up]").forEach(btn => {
+      btn.addEventListener("click", () => { const i = Number(btn.getAttribute("data-move-up")); movePlayerSeat(i, i - 1); });
+    });
+    list.querySelectorAll("[data-move-down]").forEach(btn => {
+      btn.addEventListener("click", () => { const i = Number(btn.getAttribute("data-move-down")); movePlayerSeat(i, i + 1); });
+    });
+    list.querySelectorAll("[data-remove-player]").forEach(btn => {
+      btn.addEventListener("click", () => removePlayerAt(Number(btn.getAttribute("data-remove-player"))));
+    });
+  }
+
+  function arraysMatch(a, b) {
+    if (a.length !== b.length) return false;
+    const set = new Set(a);
+    return b.every(x => set.has(x));
+  }
+
+  function renderWildcardsModal() {
+    const isDuo = getActivePlayers().length === 2;
+    const effectiveDraft = (isDuo && !draftDuoManualAllow) ? draftWildcards.filter(id => id !== "d11") : draftWildcards.slice();
+
+    $("presetAllBtn").classList.toggle("active", arraysMatch(effectiveDraft, WILDCARD_PRESETS.all));
+    $("presetChillBtn").classList.toggle("active", arraysMatch(effectiveDraft, WILDCARD_PRESETS.chill));
+    $("presetFastBtn").classList.toggle("active", arraysMatch(effectiveDraft, WILDCARD_PRESETS.fast));
+    document.querySelectorAll("#wildcardsModal [data-cadence]").forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-cadence") === draftCadence);
+    });
+
+    const mount = $("wildcardsListMount");
+    mount.innerHTML = DECKS.filter(d => d.kind === "party").map(d => {
+      const autoSkipDuo = isDuo && d.id === "d11" && !draftDuoManualAllow;
+      const isOn = !autoSkipDuo && draftWildcards.includes(d.id);
+      const sub = autoSkipDuo ? "Auto-skipped for 2 players \u2022 toggle ON to include anyway" : (WILDCARD_MODAL_SUBS[d.id] || d.desc);
+      const badge3p = d.id === "d11" ? `<span class="badge-3plus">3+</span>` : "";
+      return `<button type="button" class="wc-row${isOn ? " on" : ""}" data-wc-id="${d.id}" role="switch" aria-checked="${isOn}"><span class="wc-info"><span class="wc-name">${esc(d.title)}${badge3p}</span><span class="wc-sub">${esc(sub)}</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
+    }).join("");
+
+    mount.querySelectorAll("[data-wc-id]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-wc-id");
+        if (isDuo && id === "d11") {
+          if (draftDuoManualAllow && draftWildcards.includes("d11")) {
+            draftDuoManualAllow = false;
+            draftWildcards = draftWildcards.filter(x => x !== "d11");
+          } else {
+            draftDuoManualAllow = true;
+            if (!draftWildcards.includes("d11")) draftWildcards.push("d11");
+          }
+        } else if (draftWildcards.includes(id)) {
+          draftWildcards = draftWildcards.filter(x => x !== id);
+        } else {
+          draftWildcards.push(id);
+        }
+        renderWildcardsModal();
+      });
+    });
+  }
+
+  function populateCustomDeckSelect() {
+    const classicOpts = DECKS.filter(d => d.kind === "classic").map(d => `<option value="${d.id}">${esc(d.title)} (Level ${d.level})</option>`).join("");
+    const partyOpts = DECKS.filter(d => d.kind === "party").map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
+    $("customDeckSelect").innerHTML = `<optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>`;
+  }
+
+  function syncCustomCardFields() {
+    const isTod = $("customDeckSelect").value === "d08";
+    setVis("customPromptInput", !isTod);
+    setVis("customTodWrap", isTod);
+  }
+
+  function renderGeminiKeyStatus() {
+    const hasKey = !!(state.geminiApiKey && state.geminiApiKey.trim());
+    const badge = $("geminiKeyBadge");
+    badge.textContent = hasKey ? "Key Saved" : "Not Set";
+    badge.classList.toggle("saved", hasKey);
+    badge.classList.toggle("unset", !hasKey);
+    $("geminiKeyInput").value = state.geminiApiKey || "";
+  }
+
+  function renderStarredList() {
+    const validStarred = state.starredIds.filter(cid => !!findCardById(cid));
+    if (validStarred.length !== state.starredIds.length) { state.starredIds = validStarred; saveState(); }
+    $("starredCountHeader").innerHTML = `STARRED CARDS (&#9733; ${state.starredIds.length})`;
+    $("toggleStarredViewerBtn").textContent = starredExpanded ? "Hide" : "View";
+    setVis("starredCardsListMount", starredExpanded);
+    if (!starredExpanded) return;
+
+    const mount = $("starredCardsListMount");
+    if (state.starredIds.length === 0) {
+      mount.innerHTML = `<div style="font-size:0.78rem;color:var(--ink-muted);">No starred cards yet. Tap &#9734; on any card in-game to boost it.</div>`;
+      return;
+    }
+    mount.innerHTML = state.starredIds.map(cid => {
+      const found = findCardById(cid);
+      if (!found) return "";
+      const preview = found.card.deckId === "d08" ? `Truth: ${found.card.truth} / Dare: ${found.card.dare}` : found.card.text;
+      return `<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(found.deck.title)}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.36;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-unstar="${esc(cid)}">Unstar</button></div>`;
+    }).join("");
+
+    mount.querySelectorAll("[data-unstar]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const cid = btn.getAttribute("data-unstar");
+        state.starredIds = state.starredIds.filter(id => id !== cid);
+        saveState();
+        renderStarredList();
+        const cur = getCurrentQueueItem();
+        if (cur && cur.cardId === cid && stageMode === "card") renderCardStage(cur);
+      });
+    });
+  }
+
+  function renderCustomCardsList() {
+    const mount = $("customCardsListMount");
+    const rows = [];
+    DECKS.forEach(d => {
+      (state.customCards[d.id] || []).forEach((item, idx) => {
+        const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(d.title)} &bull; CUSTOM</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="custom:${d.id}:${idx}">Delete</button></div>`);
+      });
+      (state.generatedCards[d.id] || []).forEach((item, idx) => {
+        const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--ink-muted);">${esc(d.title)} &bull; GEMINI AI</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="ai:${d.id}:${idx}">Delete</button></div>`);
+      });
+    });
+
+    $("customCountHeader").textContent = `YOUR CUSTOM & AI CARDS (${rows.length})`;
+    mount.innerHTML = rows.length > 0 ? rows.join("") : `<div style="font-size:0.78rem;color:var(--ink-muted);">No custom or AI-generated cards saved yet.</div>`;
+
+    mount.querySelectorAll("[data-del-saved]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [bucket, did, idxStr] = btn.getAttribute("data-del-saved").split(":");
+        const store = bucket === "ai" ? state.generatedCards : state.customCards;
+        if (Array.isArray(store[did])) {
+          store[did].splice(Number(idxStr), 1);
+          saveState();
+          renderCustomCardsList();
+          renderHome();
+          toast("Card deleted");
+        }
+      });
+    });
+  }
+
+  function renderHostFocusPanel() {
+    const sec = $("hostFocusSection");
+    if (!hostUnlocked) { sec.classList.remove("visible"); sec.style.display = "none"; return; }
+    sec.classList.add("visible");
+    sec.style.display = "flex";
+    pruneFocusPairsAndMemory();
+    const mount = $("hostFocusBody");
+
+    if (state.players.length < 3) {
+      mount.innerHTML = `<div style="font-size:0.82rem;color:var(--ink-muted);font-weight:700;padding:4px 0;">Add at least 3 players in Friends at the Table to configure Focus Pairs.</div>`;
+      return;
+    }
+
+    const opts = `<option value="">Select friend</option>` + state.players.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    const pairsHtml = state.focusPairs.length === 0
+      ? `<div style="font-size:0.78rem;color:var(--ink-muted);">No focus pairs configured.</div>`
+      : state.focusPairs.map(([a, b], idx) => `<div class="pair-pill"><span>${esc(a)} &harr; ${esc(b)}</span><button type="button" data-del-pair="${idx}" style="color:var(--ink-muted);font-size:1.15rem;padding:0 4px;" aria-label="Remove pair">&times;</button></div>`).join("");
+
+    mount.innerHTML = `
+      <div class="pair-select-row"><select id="focusPairA" class="field-input">${opts}</select><span style="font-weight:900;color:var(--accent);">&harr;</span><select id="focusPairB" class="field-input">${opts}</select></div>
+      <button id="addFocusPairBtn" type="button" class="btn-primary btn-full" style="padding:10px 14px;font-size:0.74rem;">+ Add Focus Pair</button>
+      <div style="display:flex;flex-direction:column;gap:6px;">${pairsHtml}</div>
+      <div>
+        <div class="micro" style="color:var(--ink-muted);margin-bottom:6px;">BIAS STRENGTH &amp; SOFT RETURN</div>
+        <div class="seg-row">
+          <button type="button" class="seg-btn${state.focusBias === 0.3 ? " active" : ""}" data-focus-bias="0.3"><span>Subtle</span><small>30% / 55% ret</small></button>
+          <button type="button" class="seg-btn${state.focusBias === 0.45 ? " active" : ""}" data-focus-bias="0.45"><span>Balanced</span><small>45% / 70% ret</small></button>
+          <button type="button" class="seg-btn${state.focusBias === 0.6 ? " active" : ""}" data-focus-bias="0.6"><span>Strong</span><small>60% / 85% ret</small></button>
+        </div>
+      </div>
+      <div style="font-size:0.74rem;color:var(--ink-muted);line-height:1.42;">Soft reciprocity pauses unreciprocated repeats, nudges the partner's return turn (+25%), and alternates [Friend A]/[Friend B] slots. Auto-hides when Settings closes.</div>
+    `;
+
+    if (state.players.length >= 2) { $("focusPairA").value = state.players[0]; $("focusPairB").value = state.players[1]; }
+
+    on("addFocusPairBtn", "click", () => {
+      const a = $("focusPairA").value;
+      const b = $("focusPairB").value;
+      if (!a || !b || a === b) { toast("Choose two different friends"); return; }
+      const key = canonicalPairKey(a, b);
+      if (state.focusPairs.some(([x, y]) => canonicalPairKey(x, y) === key)) { toast("That pair is already active"); return; }
+      state.focusPairs.push([a, b]);
+      saveState();
+      renderHostFocusPanel();
+      toast(`Focus pair added: ${a} \u2194 ${b}`);
+    });
+
+    mount.querySelectorAll("[data-del-pair]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.focusPairs.splice(Number(btn.getAttribute("data-del-pair")), 1);
+        pruneFocusPairsAndMemory();
+        saveState();
+        renderHostFocusPanel();
+      });
+    });
+
+    mount.querySelectorAll("[data-focus-bias]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.focusBias = Number(btn.getAttribute("data-focus-bias"));
+        saveState();
+        renderHostFocusPanel();
+      });
+    });
+  }
+
+  function openSettingsModal(focusGemini = false) {
+    hideHostFocusNow();
+    $("geminiKeyInput").type = "password";
+    $("geminiShowHideBtn").textContent = "Show";
+    renderGeminiKeyStatus();
+    syncCustomCardFields();
+    renderStarredList();
+    renderCustomCardsList();
+    openModal("settingsModal");
+
+    if (focusGemini) {
+      setTimeout(() => {
+        const box = $("geminiSettingsBox");
+        if (box && box.scrollIntoView) box.scrollIntoView({ behavior: "smooth", block: "start" });
+        if ($("geminiKeyInput")) $("geminiKeyInput").focus();
+      }, 80);
+    }
+  }
+
+  // =====================================================================
+  // 12. BACKUP / RESTORE (.JSON)
+  // =====================================================================
+  function exportBackupJson() {
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `befriend-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Backup exported (.json)");
+  }
+
+  function importBackupJsonFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const incoming = (parsed && parsed.state && typeof parsed.state === "object") ? parsed.state : parsed;
+        if (!incoming || typeof incoming !== "object") throw new Error("Invalid backup");
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(incoming));
+        loadState();
+        saveState();
+        renderGeminiKeyStatus();
+        renderStarredList();
+        renderCustomCardsList();
+        renderHome();
+        toast("Backup restored!");
+      } catch (_) {
+        toast("Invalid backup JSON file");
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // =====================================================================
+  // 13. EVENT LISTENERS & STRICT SWIPE GUARD
+  // =====================================================================
+  function finishClassicArc() {
+    state.guidedSession = null;
+    saveState();
+    toast("Classic Arc wrapped up — see you next round!");
+    showView("home");
+  }
+
+  function bindEvents() {
+    on("tabClassic", "click", () => { state.homeTab = "classic"; saveState(); renderHome(); });
+    on("tabParty", "click", () => { state.homeTab = "party"; saveState(); renderHome(); });
+
+    const applyArcSettingsChange = updaterFn => {
+      const run = () => { updaterFn(); state.guidedSession = null; saveState(); renderHome(); };
+      if (state.guidedSession && state.guidedSession.active) {
+        openConfirm({
+          title: "Reset current Classic Arc?",
+          message: "Changing arc pace or rounds per level will reset your in-progress Classic Arc so rounds stay consistent.",
+          cancelLabel: "Keep Current Arc",
+          confirmLabel: "Reset & Apply",
+          onConfirm: run
+        });
+        return;
+      }
+      run();
+    };
+
+    on("paceFullBtn", "click", () => { if (state.arcPace !== "full") applyArcSettingsChange(() => { state.arcPace = "full"; }); });
+    on("paceQuickBtn", "click", () => { if (state.arcPace !== "quick") applyArcSettingsChange(() => { state.arcPace = "quick"; }); });
+    on("roundsDecBtn", "click", () => { const cur = getEffectiveRoundsPerLevel(); if (cur > 1) applyArcSettingsChange(() => { state.customRoundsPerLevel = cur - 1; }); });
+    on("roundsIncBtn", "click", () => { const cur = getEffectiveRoundsPerLevel(); if (cur < 6) applyArcSettingsChange(() => { state.customRoundsPerLevel = cur + 1; }); });
+    on("roundsAutoBtn", "click", () => applyArcSettingsChange(() => { state.customRoundsPerLevel = null; }));
+
+    on("mixWildcardsChk", "change", e => {
+      const checked = !!e.target.checked;
+      if (checked && (state.wildcardDecks.length === 0 || (getActivePlayers().length === 2 && getEffectiveWildcards().length === 0))) {
+        state.wildcardDecks = ALL_WILDCARD_IDS.slice();
+      }
+      state.includeWildcards = checked;
+      saveState();
+      renderHome();
+    });
+
+    on("customizeWildcardsBtn", "click", () => {
+      draftWildcards = state.wildcardDecks.slice();
+      draftDuoManualAllow = !!state.duoTableVoteManualAllow;
+      draftCadence = state.wildcardCadence || "balanced";
+      renderWildcardsModal();
+      openModal("wildcardsModal");
+    });
+    on("wildcardsCloseBtn", "click", () => closeModal("wildcardsModal"));
+    document.querySelectorAll("#wildcardsModal [data-cadence]").forEach(btn => {
+      btn.addEventListener("click", () => { draftCadence = btn.getAttribute("data-cadence") || "balanced"; renderWildcardsModal(); });
+    });
+    on("presetAllBtn", "click", () => { draftWildcards = WILDCARD_PRESETS.all.slice(); if (getActivePlayers().length === 2) draftDuoManualAllow = true; renderWildcardsModal(); });
+    on("presetChillBtn", "click", () => { draftWildcards = WILDCARD_PRESETS.chill.slice(); draftDuoManualAllow = false; renderWildcardsModal(); });
+    on("presetFastBtn", "click", () => { draftWildcards = WILDCARD_PRESETS.fast.slice(); if (getActivePlayers().length === 2) draftDuoManualAllow = true; renderWildcardsModal(); });
+    on("saveWildcardsBtn", "click", () => {
+      state.wildcardDecks = draftWildcards.filter(id => ALL_WILDCARD_IDS.includes(id));
+      state.duoTableVoteManualAllow = !!draftDuoManualAllow;
+      state.wildcardCadence = draftCadence;
+      state.includeWildcards = !(state.wildcardDecks.length === 0 || getEffectiveWildcards().length === 0);
+      saveState();
+      renderHome();
+      closeModal("wildcardsModal");
+      toast(state.includeWildcards ? `Wildcards: ${state.wildcardCadence} (${getEffectiveWildcards().length} decks)` : "Wildcards turned off");
+    });
+
+    on("startArcBtn", "click", startOrResumeArc);
+    on("restartArcBtn", "click", () => {
+      openConfirm({
+        title: "Reset current Classic Arc?",
+        message: "This will clear your paused Classic Arc progress and start fresh from Level 1.",
+        cancelLabel: "Cancel",
+        confirmLabel: "Restart Arc",
+        onConfirm: () => { state.guidedSession = null; saveState(); startOrResumeArc(); }
+      });
+    });
+
+    on("homeBtn", "click", () => { syncGuidedSession(); showView("home"); });
+    on("plusFiveTopBtn", "click", generatePlusFiveCards);
+    on("resetDeckTopBtn", "click", () => {
+      if (!session || session.mode !== "standalone") return;
+      const deck = getDeck(session.deckId);
+      openConfirm({
+        title: `Reset ${deck.title}?`,
+        message: `Clear seen history for ${deck.title} and deal a fresh shuffled deck?`,
+        confirmLabel: "Reset & Deal",
+        onConfirm: () => { resetSingleDeckSeen(deck.id); startStandaloneDeck(deck.id); toast(`${deck.title} reshuffled`); }
+      });
+    });
+
+    on("gateAddRoundBtn", "click", () => {
+      const item = getCurrentQueueItem();
+      if (item && item.kind === "gate") {
+        pendingDealAnim = "next";
+        appendOneMoreRoundToLevel(item.level || 1);
+      }
+    });
+    on("gateAdvanceBtn", "click", () => {
+      if (!session || session.cursor >= session.queue.length - 1) return;
+      pendingDealAnim = "next";
+      session.cursor++;
+      syncGuidedSession();
+      activateCurrentQueueItem();
+    });
+
+    on("todTruthBtn", "click", () => {
+      const item = getCurrentQueueItem();
+      if (!item || item.todChoice) return;
+      item.todChoice = "truth";
+      pendingDealAnim = "next";
+      syncGuidedSession();
+      renderCardStage(item);
+    });
+    on("todDareBtn", "click", () => {
+      const item = getCurrentQueueItem();
+      if (!item || item.todChoice) return;
+      item.todChoice = "dare";
+      pendingDealAnim = "next";
+      syncGuidedSession();
+      renderCardStage(item);
+    });
+
+    on("cardStarBtn", "click", () => {
+      const item = getCurrentQueueItem();
+      if (!item || item.kind !== "card") return;
+      if (state.starredIds.includes(item.cardId)) {
+        state.starredIds = state.starredIds.filter(id => id !== item.cardId);
+        toast("Unstarred card");
+      } else {
+        state.starredIds.push(item.cardId);
+        toast("Starred! 2.5x boost on deck wraparound");
+      }
+      saveState();
+      renderCardStage(item);
+    });
+
+    on("digBtn", "click", triggerDigDeeper);
+    on("finalAnotherBtn", "click", () => {
+      const item = getCurrentQueueItem();
+      if (item && item.kind === "final") {
+        pendingDealAnim = "next";
+        renderFinalStage(item, true);
+      }
+    });
+    on("finalCompleteArcBtn", "click", () => {
+      pendingDealAnim = "next";
+      renderCompleteStage();
+    });
+
+    on("backBtn", "click", () => {
+      if (!session) return;
+      if (stageMode === "complete") {
+        if (session.queue.length > 0) {
+          pendingDealAnim = "back";
+          session.cursor = session.queue.length - 1;
+          activateCurrentQueueItem();
+        }
+        return;
+      }
+      if (session.cursor > 0) {
+        pendingDealAnim = "back";
+        session.cursor--;
+        syncGuidedSession();
+        activateCurrentQueueItem();
+      } else {
+        toast("At the first card");
+      }
+    });
+
+    on("nextBtn", "click", () => {
+      if (!session) return;
+      if (stageMode === "final") { pendingDealAnim = "next"; renderCompleteStage(); return; }
+      if (stageMode === "complete") { if (session.mode === "arc") finishClassicArc(); else showView("home"); return; }
+      if (session.cursor < session.queue.length - 1) {
+        pendingDealAnim = "next";
+        session.cursor++;
+        syncGuidedSession();
+        activateCurrentQueueItem();
+      } else if (session.mode === "arc" && state.guidedSession && state.guidedSession.afterHours) {
+        pendingDealAnim = "next";
+        appendAfterHoursChunk(4);
+      } else if (session.mode === "standalone") {
+        pendingDealAnim = "next";
+        session.cursor = session.queue.length;
+        renderCompleteStage();
+      }
+    });
+
+    const openPlayers = () => { renderPlayersModal(); openModal("playersModal"); };
+    on("playersBtn", "click", openPlayers);
+    on("homeRosterBar", "click", openPlayers);
+    on("playersCloseBtn", "click", () => closeModal("playersModal"));
+    on("playersDoneBtn", "click", () => closeModal("playersModal"));
+    on("addPlayerForm", "submit", e => {
+      e.preventDefault();
+      const name = ($("playerInput").value || "").trim();
+      if (!name) return;
+      if (state.players.some(p => p.toLowerCase() === name.toLowerCase())) { toast("That friend is already at the table"); return; }
+      state.players.push(name);
+      if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
+      saveState();
+      renderPlayersModal();
+      renderHome();
+      if (session) renderPlayChrome();
+      $("playerInput").value = "";
+      $("playerInput").focus();
+    });
+    on("clearPlayersBtn", "click", () => {
+      state.players = [];
+      state.sittingOut = [];
+      if (session) session.turnCursor = 0;
+      if (state.guidedSession) state.guidedSession.turnCursor = 0;
+      pruneFocusPairsAndMemory();
+      state.duoTableVoteManualAllow = false;
+      saveState();
+      renderPlayersModal();
+      renderHome();
+      if (session) renderPlayChrome();
+    });
+
+    on("settingsBtn", "click", () => openSettingsModal(false));
+    on("settingsCloseBtn", "click", () => closeModal("settingsModal"));
+    on("settingsDoneBtn", "click", () => closeModal("settingsModal"));
+
+    on("geminiShowHideBtn", "click", () => {
+      const inp = $("geminiKeyInput");
+      const isPw = inp.type === "password";
+      inp.type = isPw ? "text" : "password";
+      $("geminiShowHideBtn").textContent = isPw ? "Hide" : "Show";
+    });
+    on("saveGeminiKeyBtn", "click", () => {
+      const val = ($("geminiKeyInput").value || "").trim();
+      state.geminiApiKey = val;
+      cachedDiscoveredModel = "";
+      saveState();
+      renderGeminiKeyStatus();
+      if (session) renderPlayChrome();
+      toast(val ? "Gemini API key saved" : "Gemini API key cleared");
+    });
+    on("clearGeminiKeyBtn", "click", () => {
+      state.geminiApiKey = "";
+      $("geminiKeyInput").value = "";
+      cachedDiscoveredModel = "";
+      saveState();
+      renderGeminiKeyStatus();
+      if (session) renderPlayChrome();
+      toast("Gemini API key cleared");
+    });
+
+    on("toggleStarredViewerBtn", "click", () => { starredExpanded = !starredExpanded; renderStarredList(); });
+    on("customDeckSelect", "change", syncCustomCardFields);
+    on("saveCustomCardBtn", "click", () => {
+      const deckId = $("customDeckSelect").value;
+      if (!Array.isArray(state.customCards[deckId])) state.customCards[deckId] = [];
+      if (deckId === "d08") {
+        const truth = ($("customTruthInput").value || "").trim();
+        const dare = ($("customDareInput").value || "").trim();
+        if (!truth || !dare) { toast("Enter both a Truth and a Dare prompt"); return; }
+        state.customCards[deckId].push({ id: `d08_cust_${Date.now()}`, truth, dare });
+        $("customTruthInput").value = "";
+        $("customDareInput").value = "";
+      } else {
+        const text = ($("customPromptInput").value || "").trim();
+        if (!text) { toast("Write a prompt first"); return; }
+        state.customCards[deckId].push({ id: `${deckId}_cust_${Date.now()}`, text });
+        $("customPromptInput").value = "";
+      }
+      saveState();
+      renderCustomCardsList();
+      renderHome();
+      toast(`Saved to ${getDeck(deckId).title}`);
+    });
+
+    on("exportBackupBtn", "click", exportBackupJson);
+    on("importBackupBtn", "click", () => $("importBackupFile").click());
+    on("importBackupFile", "change", e => { const file = e.target.files && e.target.files[0]; if (file) importBackupJsonFile(file); e.target.value = ""; });
+
+    on("resetSeenBtn", "click", () => {
+      openConfirm({
+        title: "Reset All Seen History?",
+        message: "Clears seen progress across all 12 decks, clears any paused Classic Arc, and resets Focus Pair reciprocity memory. Your players, Gemini key, starred cards, and custom cards stay safe.",
+        confirmLabel: "Reset All History",
+        onConfirm: () => { state.seen = {}; state.guidedSession = null; state.focusPairMemory = {}; saveState(); renderHome(); toast("All seen history reset"); }
+      });
+    });
+
+    on("hideHostFocusBtn", "click", () => { hideHostFocusNow(); toast("Host Focus Pairs hidden"); });
+
+    const handleHostTripleTap = () => {
+      const now = Date.now();
+      hostTapTimes = hostTapTimes.filter(t => now - t <= 1500);
+      hostTapTimes.push(now);
+      if (hostTapTimes.length >= 3) {
+        hostTapTimes = [];
+        hostUnlocked = !hostUnlocked;
+        renderHostFocusPanel();
+        if (hostUnlocked) {
+          const sec = $("hostFocusSection");
+          if (sec && typeof sec.scrollIntoView === "function") sec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          toast("Host Focus Pairs unlocked");
+        } else {
+          toast("Host Focus Pairs hidden");
+        }
+      }
+    };
+    on("settingsTitle", "click", handleHostTripleTap);
+    on("settingsVersionFooter", "click", handleHostTripleTap);
+
+    const cancelConfirm = () => { confirmAction = null; closeModal("confirmModal"); };
+    on("confirmCloseBtn", "click", cancelConfirm);
+    on("confirmCancelBtn", "click", cancelConfirm);
+    on("confirmOkBtn", "click", () => { const fn = confirmAction; confirmAction = null; closeModal("confirmModal"); if (fn) fn(); });
+
+    ["playersModal", "wildcardsModal", "settingsModal", "confirmModal"].forEach(id => {
+      on(id, "click", e => { if (e.target === $(id)) closeModal(id); });
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        ["confirmModal", "settingsModal", "wildcardsModal", "playersModal"].forEach(id => {
+          const el = $(id);
+          if (el && !el.hidden && !el.classList.contains("hidden")) closeModal(id);
+        });
+      }
+    });
+
+    // Strict Swipe Guard on Physical Deck
+    let touchX = 0;
+    let touchY = 0;
+    let swipeBlocked = false;
+    const deckEl = $("physicalDeck");
+
+    on(deckEl, "touchstart", e => {
+      swipeBlocked = false;
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      if (isAnyModalOpen() || stageMode === "tod" || stageMode === "gate" || activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+        swipeBlocked = true;
+        return;
+      }
+      if (e.target && e.target.closest("input, textarea, select, button, label, .interactive-zone, .tod-tile-grid")) {
+        swipeBlocked = true;
+        return;
+      }
+      if (e.touches && e.touches.length === 1) {
+        touchX = e.touches[0].clientX;
+        touchY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    on(deckEl, "touchend", e => {
+      if (swipeBlocked || !e.changedTouches || e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      const dy = e.changedTouches[0].clientY - touchY;
+      if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0) $("nextBtn").click();
+        else $("backBtn").click();
+      }
+    }, { passive: true });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadState();
+    populateCustomDeckSelect();
+    bindEvents();
+    renderHome();
+  });
+})();
