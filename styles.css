@@ -493,6 +493,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   padding: 6px 16px;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.12);
@@ -503,7 +504,13 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   align-self: center;
   margin-bottom: 10px;
   user-select: none;
+  transition: background 0.15s ease;
 }
+.turn-banner:not(.locked):hover { background: rgba(255, 255, 255, 0.18); }
+.turn-banner.locked { cursor: default; }
+.turn-banner.locked:active { transform: none; }
+.turn-banner-hint { font-size: 0.72rem; opacity: 0.76; line-height: 1; }
+.turn-banner.locked .turn-banner-hint { display: none; }
 
 /* PHYSICAL DECK STACK & DEAL ANIMATION */
 .physical-deck { position: relative; flex: 1; display: flex; flex-direction: column; margin-bottom: 28px; min-height: 375px; }
@@ -595,8 +602,18 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .mind-standings-top { display: flex; justify-content: space-between; font-size: 0.81rem; font-weight: 800; margin-bottom: 4px; }
 .mind-standings-track { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 .mind-standings-fill { height: 100%; background: var(--gold); border-radius: 99px; transition: width 0.35s ease; }
+.mind-standings-card.light { background: var(--surface-elev); border-color: var(--border-tan); color: var(--ink-primary); margin: 0; }
+.mind-standings-card.light .mind-standings-track { background: var(--border-tan); }
+.mind-standings-card.light .mind-standings-fill { background: var(--accent); }
 
 /* TABLE VOTE */
+.vote-pass-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 13px; background: var(--gold-soft); border: 1.5px solid rgba(212, 160, 86, 0.55); color: var(--ink-primary); margin-bottom: 10px; text-align: left; }
+.vote-pass-banner.done { background: var(--accent-soft); border-color: rgba(92, 17, 24, 0.30); }
+.vote-pass-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vote-pass-label { font-family: var(--font-mono); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); }
+.vote-pass-name { font-family: var(--font-display); font-size: 1.02rem; font-weight: 800; color: var(--ink-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vote-pass-step { font-family: var(--font-mono); font-size: 0.64rem; font-weight: 800; padding: 4px 9px; border-radius: var(--radius-pill); background: var(--surface-elev); border: 1px solid var(--border-tan); color: var(--ink-muted); white-space: nowrap; flex-shrink: 0; }
+.vote-pass-banner.done .vote-pass-step { background: var(--accent); border-color: var(--accent); color: var(--ink-white); }
 .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
 .choice-chip { padding: 8px 13px; border-radius: var(--radius-pill); border: 1.5px solid var(--border-tan); background: var(--surface-cream); color: var(--ink-primary); font-size: 0.8rem; font-weight: 800; }
 .vote-bar-row { margin-top: 8px; text-align: left; }
@@ -671,6 +688,8 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .seat-ctrl-btn.remove { color: var(--ink-muted); font-size: 1.08rem; }
 
 .saved-item-row { padding: 10px 12px; border-radius: 12px; background: var(--surface-cream); border: 1px solid var(--border-tan); display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.custom-adult-chk { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 12px; background: var(--surface-cream); border: 1px solid var(--border-tan); font-size: 0.8rem; font-weight: 700; color: var(--ink-primary); cursor: pointer; }
+.custom-adult-chk input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex-shrink: 0; cursor: pointer; }
 
 /* HIDDEN HOST FOCUS PAIRS */
 .tap-target { user-select: none; -webkit-user-select: none; touch-action: manipulation; cursor: pointer; }

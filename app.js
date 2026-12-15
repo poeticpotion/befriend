@@ -261,13 +261,14 @@
   let hostTapTimes = [];
   let starredExpanded = false;
   let plusFiveLoading = false;
-  let digLoading = false;
   let cachedDiscoveredModel = "";
 
   let sharedAudioCtx = null;
   let hotSeatInterval = null;
   let hotSeatRemaining = 30;
   let hotSeatRunning = false;
+  let hotSeatCardKey = "";
+  let wakeLockSentinel = null;
   let toastTimer = null;
 
   // =====================================================================
@@ -324,7 +325,7 @@
   }
 
   function isAnyModalOpen() {
-    return ["playersModal", "wildcardsModal", "settingsModal", "confirmModal"].some(id => {
+    return ["playersModal", "wildcardsModal", "settingsModal", "confirmModal", "standingsModal"].some(id => {
       const el = $(id);
       return el && !el.hidden && !el.classList.contains("hidden");
     });
@@ -723,8 +724,28 @@
     hotSeatRunning = false;
   }
 
+  async function requestWakeLock() {
+    try {
+      if (!("wakeLock" in navigator) || wakeLockSentinel) return;
+      wakeLockSentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+    } catch (_) {}
+  }
+
+  function releaseWakeLock() {
+    try {
+      if (wakeLockSentinel) {
+        const ref = wakeLockSentinel;
+        wakeLockSentinel = null;
+        ref.release().catch(() => {});
+      }
+    } catch (_) {
+      wakeLockSentinel = null;
+    }
+  }
+
   // =====================================================================
-  // 7. GEMINI API INTEGRATION (+5 CARDS & CONTEXT-AWARE DIG DEEPER)
+  // 7. GEMINI API INTEGRATION (+5 CARDS) & OFFLINE DIG DEEPER
   // =====================================================================
   async function discoverFallbackGeminiModel(apiKey) {
     if (cachedDiscoveredModel) return cachedDiscoveredModel;
@@ -746,7 +767,7 @@
   async function callGeminiJson(promptText, { timeoutMs = 15000 } = {}) {
     const apiKey = (state.geminiApiKey || "").trim();
     if (!apiKey) throw new Error("NO_API_KEY");
-    const candidateModels = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+    const candidateModels = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
     let lastErr = null;
 
     const tryModel = async modelId => {
@@ -950,67 +971,36 @@
       state.usedDigIds = state.usedDigIds.filter(p => !bucket.includes(p));
       available = bucket.slice();
     }
-    const raw = available[Math.floor(Math.random() * available.length)];
+    // Avoid immediately repeating the currently displayed follow-up if alternatives exist
+    const nonRepeat = available.filter(p => resolvePromptForCard(p, entry.speaker).plain !== entry.digPrompt);
+    const pool = nonRepeat.length > 0 ? nonRepeat : available;
+    const raw = pool[Math.floor(Math.random() * pool.length)];
     state.usedDigIds.push(raw);
     saveState();
     return resolvePromptForCard(raw, entry.speaker).plain;
   }
 
-  async function triggerDigDeeper() {
-    if (digLoading || stageMode !== "card") return;
+  function triggerDigDeeper() {
+    if (stageMode !== "card") return;
     const entry = getCurrentQueueItem();
     if (!entry || entry.kind !== "card") return;
 
-    // 1. First tap on any base card: serve its handcrafted card-specific Dig Deeper immediately (offline-ready)
+    // 1. First tap on any base card: serve its handcrafted card-specific Dig Deeper immediately
     const curated = getCuratedDigDeeper(entry);
     if (curated && !entry.curatedDigShown) {
       entry.digPrompt = curated;
       entry.digSource = "CARD FOLLOW-UP";
       entry.curatedDigShown = true;
       syncGuidedSession();
-      renderCardStage(entry);
+      renderCardStage(entry, { preserveTimer: true });
       return;
     }
 
-    // 2. Subsequent taps (or Custom / AI cards): use Gemini if configured, else fallback pool
-    const apiKey = (state.geminiApiKey || "").trim();
-    const activePromptPlain = entry.deckId === "d08"
-      ? (entry.todChoice === "dare" ? entry.resolvedDarePlain : entry.resolvedTruthPlain)
-      : entry.resolvedPlain;
-
-    if (!apiKey) {
-      entry.digPrompt = pickOfflineDigDeeper(entry);
-      entry.digSource = "WILDCARD FOLLOW-UP";
-      syncGuidedSession();
-      renderCardStage(entry);
-      return;
-    }
-
-    digLoading = true;
-    $("digBtn").disabled = true;
-    $("digBtnLabel").innerHTML = `<span class="spinner"></span> CRAFTING FOLLOW-UP...`;
-
-    try {
-      const speakerCtx = entry.speaker ? `Active speaker: ${entry.speaker}.` : "";
-      const prevCtx = entry.digPrompt ? `Do not repeat or paraphrase this previous follow-up: "${entry.digPrompt}".` : "";
-      const prompt = `You are facilitating a tabletop card game called Befriend. Based on this exact prompt on screen: "${activePromptPlain}". ${speakerCtx} ${prevCtx} Write 1 sharp, warm, specific follow-up question (max 20 words) that deepens or playfully challenges their answer. Return JSON: {"followUp": "..."}`;
-      const res = await callGeminiJson(prompt, { timeoutMs: 6000 });
-      const text = typeof res?.followUp === "string" ? res.followUp.trim() : "";
-      if (text.length > 6) {
-        entry.digPrompt = text;
-        entry.digSource = "GEMINI FOLLOW-UP";
-      } else {
-        entry.digPrompt = pickOfflineDigDeeper(entry);
-        entry.digSource = "WILDCARD FOLLOW-UP";
-      }
-    } catch (_) {
-      entry.digPrompt = pickOfflineDigDeeper(entry);
-      entry.digSource = "WILDCARD FOLLOW-UP";
-    } finally {
-      digLoading = false;
-      syncGuidedSession();
-      renderCardStage(entry);
-    }
+    // 2. Subsequent taps (or Custom / AI cards): draw from curated offline follow-up pool
+    entry.digPrompt = pickOfflineDigDeeper(entry);
+    entry.digSource = "WILDCARD FOLLOW-UP";
+    syncGuidedSession();
+    renderCardStage(entry, { preserveTimer: true });
   }
 
   // =====================================================================
@@ -1452,10 +1442,10 @@
         };
       }
 
-      if (entry.deckId === "d11" && !entry.voteState) {
+      if (entry.deckId === "d11" && (!entry.voteState || forceNewSpeaker)) {
         const counts = {};
         getActivePlayers().forEach(p => { counts[p] = 0; });
-        entry.voteState = { counts, total: 0, revealed: false };
+        entry.voteState = { counts, total: 0, revealed: false, votersDone: [] };
       }
 
       if (!entry.dealt) {
@@ -1467,22 +1457,92 @@
     }
   }
 
+  function canCycleSpeakerForEntry(entry) {
+    if (!entry || entry.kind !== "card" || getActivePlayers().length < 2) return false;
+    if (entry.deckId === "d08" && entry.todChoice) return false;
+    if (entry.deckId === "d09" && entry.mindState && entry.mindState.beat > 1) return false;
+    if (entry.deckId === "d11" && entry.voteState && entry.voteState.total > 0) return false;
+    return true;
+  }
+
+  function cycleCurrentCardSpeaker() {
+    if (!session || (stageMode !== "card" && stageMode !== "tod")) return;
+    const entry = getCurrentQueueItem();
+    if (!canCycleSpeakerForEntry(entry)) return;
+
+    const all = state.players;
+    const N = all.length;
+    const outSet = new Set(state.sittingOut || []);
+    const curIdx = all.indexOf(entry.speaker);
+    let nextSpeaker = "";
+    if (curIdx !== -1) {
+      for (let step = 1; step <= N; step++) {
+        const idx = (curIdx + step) % N;
+        if (!outSet.has(all[idx])) {
+          nextSpeaker = all[idx];
+          session.turnCursor = (idx + 1) % N;
+          break;
+        }
+      }
+    }
+    if (!nextSpeaker || nextSpeaker === entry.speaker) return;
+
+    const found = findCardById(entry.cardId);
+    const card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", truth: "", dare: "" };
+    entry.speaker = nextSpeaker;
+
+    if (entry.deckId === "d08") {
+      const tRes = resolvePromptForCard(card.truth, entry.speaker);
+      const dRes = resolvePromptForCard(card.dare, entry.speaker);
+      entry.resolvedTruthHtml = tRes.html;
+      entry.resolvedTruthPlain = tRes.plain;
+      entry.resolvedDareHtml = dRes.html;
+      entry.resolvedDarePlain = dRes.plain;
+    } else {
+      const res = resolvePromptForCard(card.text, entry.speaker);
+      entry.resolvedHtml = res.html;
+      entry.resolvedPlain = res.plain;
+      entry.targetName = res.target;
+    }
+
+    if (entry.deckId === "d09") {
+      entry.mindState = {
+        beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
+        target: entry.targetName || entry.speaker || "Friend"
+      };
+    }
+    if (entry.deckId === "d11") {
+      const counts = {};
+      getActivePlayers().forEach(p => { counts[p] = 0; });
+      entry.voteState = { counts, total: 0, revealed: false, votersDone: [] };
+    }
+
+    syncGuidedSession();
+    saveState();
+    toast(`Turn passed to ${nextSpeaker}`);
+    if (stageMode === "tod") renderPlayChrome();
+    else renderCardStage(entry);
+  }
+
   // =====================================================================
   // 10. PLAY STAGE RENDERING, GATES, AFTER HOURS & PARTY MECHANICS
   // =====================================================================
   function showView(viewName) {
     stopHotSeatTimer();
+    hotSeatCardKey = "";
     const isPlay = viewName === "play";
     setVis("homeView", viewName === "home");
     setVis("playView", isPlay);
     setVis("topBarLeft", isPlay);
     if ($("topBar")) $("topBar").classList.toggle("is-play", isPlay);
     if ($("playersBtn")) $("playersBtn").classList.toggle("icon-only", isPlay);
+    if (isPlay) requestWakeLock();
+    else releaseWakeLock();
     if (viewName === "home") renderHome();
   }
 
-  function setStage(mode) {
-    stopHotSeatTimer();
+  function setStage(mode, { preserveTimer = false } = {}) {
+    if (!preserveTimer || mode !== "card") stopHotSeatTimer();
     stageMode = mode;
     setVis("stageCard", mode === "card");
     setVis("stageTod", mode === "tod");
@@ -1583,6 +1643,9 @@
         : `\uD83E\uDDE0 Score: 0`;
     }
 
+    const showAHSummary = session.mode === "arc" && !!(state.guidedSession && state.guidedSession.afterHours) && stageMode !== "complete";
+    setVis("afterHoursSummaryBtn", showAHSummary);
+
     const isActiveCardStage = stageMode === "card" || stageMode === "tod";
     setVis("digBtn", isActiveCardStage);
     setVis("plusFiveTopBtn", isActiveCardStage);
@@ -1594,18 +1657,21 @@
 
     const showSpeaker = getActivePlayers().length >= 2 && isActiveCardStage && item && item.speaker;
     setVis("turnBanner", showSpeaker);
-    if (showSpeaker) $("turnBannerText").textContent = `${item.speaker}'s Turn`;
-
-    $("digBtn").disabled = !(stageMode === "card" && !digLoading);
-    const hasPendingCurated = stageMode === "card" && item && !item.curatedDigShown && !!getCuratedDigDeeper(item);
-    if (!digLoading) {
-      $("digBtnLabel").innerHTML = (stageMode === "card" && item && item.digPrompt)
-        ? `&#9670; ANOTHER FOLLOW-UP`
-        : `&#9670; DIG DEEPER WILDCARD`;
+    if (showSpeaker) {
+      $("turnBannerText").textContent = `${item.speaker}'s Turn`;
+      const canCycle = canCycleSpeakerForEntry(item);
+      $("turnBanner").classList.toggle("locked", !canCycle);
+      $("turnBanner").setAttribute("title", canCycle ? "Tap to pass turn to next friend" : "");
     }
+
+    $("digBtn").disabled = stageMode !== "card";
+    const hasPendingCurated = stageMode === "card" && item && !item.curatedDigShown && !!getCuratedDigDeeper(item);
+    $("digBtnLabel").innerHTML = (stageMode === "card" && item && item.digPrompt)
+      ? `&#9670; ANOTHER FOLLOW-UP`
+      : `&#9670; DIG DEEPER WILDCARD`;
     $("digModeBadge").textContent = hasPendingCurated
       ? "TAILORED"
-      : ((state.geminiApiKey || "").trim() ? "GEMINI AI" : "BONUS");
+      : ((stageMode === "card" && item && item.digPrompt) ? "BONUS" : "FOLLOW-UP");
 
     $("backBtn").disabled = session.cursor <= 0 && stageMode !== "complete";
     if (stageMode === "milestone") $("nextBtn").innerHTML = `START LEVEL ${(item && item.level) || 1} &rarr;`;
@@ -1714,7 +1780,7 @@
     setStage("complete");
   }
 
-  function renderMindStandingsHtml() {
+  function renderMindStandingsHtml(isLight = false) {
     if (!session) return "";
     let missedCount = 0;
     let playedRounds = 0;
@@ -1726,7 +1792,11 @@
     });
 
     const hasPoints = Object.values(session.mindScores || {}).some(v => (Number(v) || 0) > 0);
-    if (playedRounds === 0 && !hasPoints) return "";
+    if (playedRounds === 0 && !hasPoints) {
+      return isLight
+        ? `<div style="text-align:center;color:var(--ink-muted);font-size:0.86rem;padding:14px 4px;">No Mind Reader rounds scored yet. Lock in a secret and make your first guess!</div>`
+        : "";
+    }
 
     const scores = Object.assign({}, session.mindScores || {});
     state.players.forEach(p => { if (typeof scores[p] !== "number") scores[p] = 0; });
@@ -1736,10 +1806,18 @@
       const pct = pts > 0 ? Math.round((pts / maxPts) * 100) : 0;
       return `<div class="mind-standings-row"><div class="mind-standings-top"><span>${esc(name)}</span><span>${pts} ${pts === 1 ? "pt" : "pts"}</span></div><div class="mind-standings-track"><div class="mind-standings-fill" style="width:${pct}%"></div></div></div>`;
     }).join("");
-    return `<div class="mind-standings-card"><div class="micro" style="color:var(--gold);">MIND READER STANDINGS</div>${rows || `<div style="font-size:0.82rem;margin-top:6px;">No points scored — every secret stumped the table!</div>`}<div class="micro" style="margin-top:10px;opacity:0.78;">ROUNDS SCORED: ${playedRounds} &bull; STUMPED: ${missedCount}</div></div>`;
+    const titleColor = isLight ? "var(--accent)" : "var(--gold)";
+    return `<div class="mind-standings-card${isLight ? " light" : ""}"><div class="micro" style="color:${titleColor};">MIND READER STANDINGS</div>${rows || `<div style="font-size:0.82rem;margin-top:6px;">No points scored — every secret stumped the table!</div>`}<div class="micro" style="margin-top:10px;opacity:0.78;">ROUNDS SCORED: ${playedRounds} &bull; STUMPED: ${missedCount}</div></div>`;
   }
 
-  function renderCardStage(entry) {
+  function buildVoteOrder(activePlayers, speaker) {
+    if (!Array.isArray(activePlayers) || activePlayers.length === 0) return [];
+    const startIdx = activePlayers.indexOf(speaker);
+    if (startIdx <= 0) return activePlayers.slice();
+    return [...activePlayers.slice(startIdx), ...activePlayers.slice(0, startIdx)];
+  }
+
+  function renderCardStage(entry, { preserveTimer = false } = {}) {
     const deck = getDeck(entry.deckId);
     const badge = $("cardDeckBadge");
     badge.textContent = (entry.deckId === "d08" && entry.isAdult) ? `${deck.title.toUpperCase()} \u2022 18+` : deck.title.toUpperCase();
@@ -1769,11 +1847,13 @@
     $("cardFootLeft").textContent = isStarred ? "\u2605 STARRED (2.5x BOOST)" : (entry.isWildcard ? "BETWEEN-ROUND WILDCARD" : "");
     $("cardFootRight").textContent = entry.arcCardIndex ? `CARD ${entry.arcCardIndex}` : `CARD ${session.cursor + 1}`;
 
-    renderCardWidget(entry);
-    setStage("card");
+    if (!(preserveTimer && entry.deckId === "d12")) {
+      renderCardWidget(entry, { preserveTimer });
+    }
+    setStage("card", { preserveTimer });
   }
 
-  function renderCardWidget(entry) {
+  function renderCardWidget(entry, { preserveTimer = false } = {}) {
     const mount = $("cardWidgetMount");
     mount.innerHTML = "";
 
@@ -1785,28 +1865,42 @@
         on("mindLockBtn", "click", () => {
           const val = ($("mindSecretInput").value || "").trim();
           if (!val) { toast("Enter a secret answer first"); return; }
-          ms.secret = val; ms.showSecret = false; ms.beat = 2; syncGuidedSession(); renderCardWidget(entry);
+          ms.secret = val; ms.showSecret = false; ms.beat = 2; syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
         });
         on("mindSecretInput", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("mindLockBtn").click(); } });
       } else if (ms.beat === 2) {
-        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--accent);">&#128274; SECRET LOCKED &bull; MAKE YOUR GUESS OUT LOUD</div><div style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 10px;">Once ${esc(entry.speaker || "the table")} locks in a spoken guess, reveal the answer!</div><button id="mindRevealBtn" type="button" class="btn-primary btn-full" style="padding:11px 14px;font-size:0.75rem;">Reveal Secret Answer &rarr;</button></div>`;
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--accent);">&#128274; SECRET LOCKED &bull; MAKE YOUR GUESS OUT LOUD</div><div style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 10px;">Once everyone locks in their spoken guess, reveal the answer!</div><button id="mindRevealBtn" type="button" class="btn-primary btn-full" style="padding:11px 14px;font-size:0.75rem;">Reveal Secret Answer &rarr;</button></div>`;
         on("mindRevealBtn", "click", () => { ms.beat = 3; syncGuidedSession(); renderCardWidget(entry); });
       } else if (ms.beat === 3) {
-        const guesserName = entry.speaker || "Table";
+        const activePlayers = getActivePlayers();
+        const guessers = activePlayers.filter(p => p !== ms.target);
+        const fallbackGuesser = guessers[0] || entry.speaker || "Table";
+        const awardPointTo = winnerName => {
+          ms.result = "matched"; ms.scorer = winnerName;
+          if (!session.mindScores) session.mindScores = {};
+          session.mindScores[winnerName] = (session.mindScores[winnerName] || 0) + 1;
+          ms.stake = `+1 point to ${winnerName}! ${ms.target} shares the 15-second story behind "${ms.secret}".`;
+          syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
+        };
+        const markMissed = () => {
+          ms.result = "missed";
+          ms.stake = MIND_STAKES_MISSED[Math.floor(Math.random() * MIND_STAKES_MISSED.length)].replace(/\{target\}/g, ms.target);
+          syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
+        };
+
         if (!ms.result) {
-          mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button id="mindMatchBtn" type="button" class="btn-primary" style="padding:10px 8px;font-size:0.73rem;">Nailed It (+1)</button><button id="mindMissBtn" type="button" class="btn-outline" style="padding:10px 8px;font-size:0.73rem;">Missed It</button></div></div>`;
-          on("mindMatchBtn", "click", () => {
-            ms.result = "matched"; ms.scorer = guesserName;
-            if (!session.mindScores) session.mindScores = {};
-            session.mindScores[guesserName] = (session.mindScores[guesserName] || 0) + 1;
-            ms.stake = `+1 point to ${guesserName}! ${ms.target} shares the 15-second story behind "${ms.secret}".`;
-            syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
-          });
-          on("mindMissBtn", "click", () => {
-            ms.result = "missed";
-            ms.stake = MIND_STAKES_MISSED[Math.floor(Math.random() * MIND_STAKES_MISSED.length)].replace(/\{target\}/g, ms.target);
-            syncGuidedSession(); renderCardWidget(entry);
-          });
+          if (guessers.length >= 2) {
+            const chips = guessers.map(p => `<button type="button" class="choice-chip" data-mind-scorer="${esc(p)}">${esc(p)} (+1)</button>`).join("");
+            mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div class="micro" style="color:var(--ink-muted);">WHO NAILED IT? TAP TO AWARD +1</div><div class="chip-grid">${chips}</div><button id="mindMissBtn" type="button" class="btn-outline btn-full" style="margin-top:10px;padding:9px 10px;font-size:0.73rem;">Nobody Got It &bull; Missed</button></div>`;
+            mount.querySelectorAll("[data-mind-scorer]").forEach(btn => {
+              btn.addEventListener("click", () => awardPointTo(btn.getAttribute("data-mind-scorer")));
+            });
+            on("mindMissBtn", "click", markMissed);
+          } else {
+            mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button id="mindMatchBtn" type="button" class="btn-primary" style="padding:10px 8px;font-size:0.73rem;">Nailed It (+1)</button><button id="mindMissBtn" type="button" class="btn-outline" style="padding:10px 8px;font-size:0.73rem;">Missed It</button></div></div>`;
+            on("mindMatchBtn", "click", () => awardPointTo(fallbackGuesser));
+            on("mindMissBtn", "click", markMissed);
+          }
         } else {
           const badge = ms.result === "matched" ? `NAILED IT! +1 PT (${esc(ms.scorer.toUpperCase())})` : "MISSED IT \u2022 FACE THE STAKES";
           mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="mind-reveal-box"><div class="micro" style="color:var(--ink-muted);">${esc(ms.target.toUpperCase())}'S SECRET ANSWER</div><div class="mind-reveal-ans">${esc(ms.secret)}</div></div><div class="micro" style="color:var(--accent);">${badge}</div><div style="font-size:0.84rem;font-weight:700;color:var(--ink-primary);margin-top:6px;line-height:1.4;">${esc(ms.stake)}</div></div>`;
@@ -1825,22 +1919,53 @@
       if (!entry.voteState) {
         const counts = {};
         activePlayers.forEach(p => { counts[p] = 0; });
-        entry.voteState = { counts, total: 0, revealed: false };
+        entry.voteState = { counts, total: 0, revealed: false, votersDone: [] };
       }
       const vs = entry.voteState;
+      if (!Array.isArray(vs.votersDone)) vs.votersDone = [];
       activePlayers.forEach(p => { if (typeof vs.counts[p] !== "number") vs.counts[p] = 0; });
 
       if (!vs.revealed) {
-        const chips = activePlayers.map(p => `<button type="button" class="choice-chip" data-cast-vote="${esc(p)}">${esc(p)}</button>`).join("");
-        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="micro" style="color:var(--ink-muted);">PASS &amp; TAP TO VOTE</span><span class="micro" style="color:var(--accent);">VOTES: ${vs.total}</span></div><div class="chip-grid">${chips}</div><div style="display:flex;gap:8px;margin-top:12px;"><button id="voteResetBtn" type="button" class="btn-outline" style="padding:9px 12px;font-size:0.74rem;">Clear</button><button id="voteRevealBtn" type="button" class="btn-primary" style="flex:1;padding:9px 14px;font-size:0.74rem;" ${vs.total === 0 ? "disabled" : ""}>Reveal Table Vote &rarr;</button></div></div>`;
+        const voteOrder = buildVoteOrder(activePlayers, entry.speaker);
+        const doneSet = new Set(vs.votersDone.filter(p => activePlayers.includes(p)));
+        const remaining = voteOrder.filter(p => !doneSet.has(p));
+        const allVoted = remaining.length === 0;
+        const currentVoter = remaining[0] || "";
+        const votedCount = voteOrder.length - remaining.length;
+
+        const passBannerHtml = allVoted
+          ? `<div class="vote-pass-banner done"><div class="vote-pass-left"><span class="vote-pass-label">ALL VOTES LOCKED IN</span><span class="vote-pass-name">Ready to reveal!</span></div><span class="vote-pass-step">${voteOrder.length}/${voteOrder.length} DONE</span></div>`
+          : `<div class="vote-pass-banner"><div class="vote-pass-left"><span class="vote-pass-label">${votedCount === 0 ? "FIRST VOTER" : "PASS PHONE TO"}</span><span class="vote-pass-name">${esc(currentVoter)}</span></div><span class="vote-pass-step">VOTER ${votedCount + 1} OF ${voteOrder.length}</span></div>`;
+
+        const chips = activePlayers.map(p => `<button type="button" class="choice-chip" data-cast-vote="${esc(p)}" ${allVoted ? "disabled" : ""}>${esc(p)}</button>`).join("");
+        const subHint = allVoted
+          ? `<div class="micro" style="color:var(--ink-muted);">EVERYONE HAS VOTED &bull; TAP REVEAL BELOW</div>`
+          : `<div class="micro" style="color:var(--ink-muted);">${esc(currentVoter.toUpperCase())}, TAP YOUR SECRET PICK</div>`;
+        const revealLabel = allVoted ? `Reveal Results (${vs.total} Votes) &rarr;` : `Reveal Early (${vs.total}/${voteOrder.length}) &rarr;`;
+
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;">${passBannerHtml}${subHint}<div class="chip-grid">${chips}</div><div style="display:flex;gap:8px;margin-top:12px;"><button id="voteResetBtn" type="button" class="btn-outline" style="padding:9px 12px;font-size:0.74rem;">Clear</button><button id="voteRevealBtn" type="button" class="btn-primary" style="flex:1;padding:9px 14px;font-size:0.74rem;" ${vs.total === 0 ? "disabled" : ""}>${revealLabel}</button></div></div>`;
         mount.querySelectorAll("[data-cast-vote]").forEach(btn => {
           btn.addEventListener("click", () => {
-            const p = btn.getAttribute("data-cast-vote");
-            vs.counts[p] = (vs.counts[p] || 0) + 1; vs.total++;
-            syncGuidedSession(); toast(`Vote locked in (${vs.total})`); renderCardWidget(entry);
+            if (allVoted) return;
+            const picked = btn.getAttribute("data-cast-vote");
+            vs.counts[picked] = (vs.counts[picked] || 0) + 1;
+            vs.total++;
+            if (currentVoter && !vs.votersDone.includes(currentVoter)) vs.votersDone.push(currentVoter);
+            const nextVoter = remaining[1] || "";
+            syncGuidedSession();
+            renderPlayChrome();
+            toast(nextVoter ? `Vote locked! Pass phone to ${nextVoter}` : "All votes in! Ready to reveal");
+            renderCardWidget(entry);
           });
         });
-        on("voteResetBtn", "click", () => { activePlayers.forEach(p => { vs.counts[p] = 0; }); vs.total = 0; syncGuidedSession(); renderCardWidget(entry); });
+        on("voteResetBtn", "click", () => {
+          activePlayers.forEach(p => { vs.counts[p] = 0; });
+          vs.total = 0;
+          vs.votersDone = [];
+          syncGuidedSession();
+          renderPlayChrome();
+          renderCardWidget(entry);
+        });
         on("voteRevealBtn", "click", () => { vs.revealed = true; syncGuidedSession(); renderCardWidget(entry); });
       } else {
         const sorted = activePlayers.map(p => ({ name: p, count: vs.counts[p] || 0 })).sort((a, b) => b.count - a.count);
@@ -1852,14 +1977,26 @@
           return `<div class="vote-bar-row"><div class="vote-bar-head"><span>${esc(item.name)}</span><span>${item.count} (${pct}%)</span></div><div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div></div>`;
         }).join("");
         mount.innerHTML = `<div class="interactive-zone">${winnerBanner}${bars}<button id="voteAgainBtn" type="button" class="btn-outline btn-full" style="margin-top:10px;padding:8px;font-size:0.74rem;">New Vote</button></div>`;
-        on("voteAgainBtn", "click", () => { activePlayers.forEach(p => { vs.counts[p] = 0; }); vs.total = 0; vs.revealed = false; syncGuidedSession(); renderCardWidget(entry); });
+        on("voteAgainBtn", "click", () => {
+          activePlayers.forEach(p => { vs.counts[p] = 0; });
+          vs.total = 0;
+          vs.votersDone = [];
+          vs.revealed = false;
+          syncGuidedSession();
+          renderPlayChrome();
+          renderCardWidget(entry);
+        });
       }
       return;
     }
 
     if (entry.deckId === "d12") {
-      hotSeatRemaining = 30;
-      hotSeatRunning = false;
+      const cardKey = `${session ? session.cursor : 0}:${entry.cardId}`;
+      if (!preserveTimer || hotSeatCardKey !== cardKey) {
+        stopHotSeatTimer();
+        hotSeatRemaining = 30;
+        hotSeatCardKey = cardKey;
+      }
       renderHotSeatWidget(mount);
     }
   }
@@ -1899,7 +2036,11 @@
     saveState();
     renderPlayersModal();
     renderHome();
-    if (session) renderPlayChrome();
+    if (session) {
+      renderPlayChrome();
+      const cur = getCurrentQueueItem();
+      if (stageMode === "card" && cur && cur.deckId === "d11") renderCardWidget(cur);
+    }
   }
 
   function removePlayerAt(removedIdx) {
@@ -1926,7 +2067,11 @@
     saveState();
     renderPlayersModal();
     renderHome();
-    if (session) renderPlayChrome();
+    if (session) {
+      renderPlayChrome();
+      const cur = getCurrentQueueItem();
+      if (stageMode === "card" && cur && cur.deckId === "d11") renderCardWidget(cur);
+    }
   }
 
   function toggleSitOut(playerName) {
@@ -2105,7 +2250,7 @@
         saveState();
         renderStarredList();
         const cur = getCurrentQueueItem();
-        if (cur && cur.cardId === cid && stageMode === "card") renderCardStage(cur);
+        if (cur && cur.cardId === cid && stageMode === "card") renderCardStage(cur, { preserveTimer: true });
       });
     });
   }
@@ -2116,11 +2261,13 @@
     DECKS.forEach(d => {
       (state.customCards[d.id] || []).forEach((item, idx) => {
         const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
-        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(d.title)} &bull; CUSTOM</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="custom:${d.id}:${idx}">Delete</button></div>`);
+        const adultTag = (item && item.adult) ? " &bull; 18+" : "";
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(d.title)} &bull; CUSTOM${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="custom:${d.id}:${idx}">Delete</button></div>`);
       });
       (state.generatedCards[d.id] || []).forEach((item, idx) => {
         const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
-        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--ink-muted);">${esc(d.title)} &bull; GEMINI AI</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="ai:${d.id}:${idx}">Delete</button></div>`);
+        const adultTag = (item && item.adult) ? " &bull; 18+" : "";
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--ink-muted);">${esc(d.title)} &bull; GEMINI AI${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="ai:${d.id}:${idx}">Delete</button></div>`);
       });
     });
 
@@ -2350,6 +2497,14 @@
     });
 
     on("homeBtn", "click", () => { syncGuidedSession(); showView("home"); });
+    on("mindScorePill", "click", () => {
+      $("standingsModalBody").innerHTML = renderMindStandingsHtml(true);
+      openModal("standingsModal");
+    });
+    on("standingsCloseBtn", "click", () => closeModal("standingsModal"));
+    on("standingsDoneBtn", "click", () => closeModal("standingsModal"));
+    on("afterHoursSummaryBtn", "click", () => { pendingDealAnim = "next"; renderCompleteStage(); });
+    on("turnBanner", "click", cycleCurrentCardSpeaker);
     on("plusFiveTopBtn", "click", generatePlusFiveCards);
     on("resetDeckTopBtn", "click", () => {
       if (!session || session.mode !== "standalone") return;
@@ -2405,7 +2560,7 @@
         toast("Starred! 2.5x boost on deck wraparound");
       }
       saveState();
-      renderCardStage(item);
+      renderCardStage(item, { preserveTimer: true });
     });
 
     on("digBtn", "click", triggerDigDeeper);
@@ -2475,7 +2630,11 @@
       saveState();
       renderPlayersModal();
       renderHome();
-      if (session) renderPlayChrome();
+      if (session) {
+        renderPlayChrome();
+        const cur = getCurrentQueueItem();
+        if (stageMode === "card" && cur && cur.deckId === "d11") renderCardWidget(cur);
+      }
       $("playerInput").value = "";
       $("playerInput").focus();
     });
@@ -2526,13 +2685,19 @@
     on("saveCustomCardBtn", "click", () => {
       const deckId = $("customDeckSelect").value;
       if (!Array.isArray(state.customCards[deckId])) state.customCards[deckId] = [];
+      let savedAdultHidden = false;
       if (deckId === "d08") {
         const truth = ($("customTruthInput").value || "").trim();
         const dare = ($("customDareInput").value || "").trim();
         if (!truth || !dare) { toast("Enter both a Truth and a Dare prompt"); return; }
-        state.customCards[deckId].push({ id: `${deckId}_cust_${Date.now()}`, truth, dare });
+        const isAdult = !!($("customTodAdultChk") && $("customTodAdultChk").checked);
+        const obj = { id: `${deckId}_cust_${Date.now()}`, truth, dare };
+        if (isAdult) obj.adult = true;
+        state.customCards[deckId].push(obj);
         $("customTruthInput").value = "";
         $("customDareInput").value = "";
+        if ($("customTodAdultChk")) $("customTodAdultChk").checked = false;
+        savedAdultHidden = isAdult && !state.todAdultEnabled;
       } else {
         const text = ($("customPromptInput").value || "").trim();
         if (!text) { toast("Write a prompt first"); return; }
@@ -2542,7 +2707,7 @@
       saveState();
       renderCustomCardsList();
       renderHome();
-      toast(`Saved to ${getDeck(deckId).title}`);
+      toast(savedAdultHidden ? "Saved 18+ card (enable After Dark to play)" : `Saved to ${getDeck(deckId).title}`);
     });
 
     on("exportBackupBtn", "click", exportBackupJson);
@@ -2585,16 +2750,38 @@
     on("confirmCancelBtn", "click", cancelConfirm);
     on("confirmOkBtn", "click", () => { const fn = confirmAction; confirmAction = null; closeModal("confirmModal"); if (fn) fn(); });
 
-    ["playersModal", "wildcardsModal", "settingsModal", "confirmModal"].forEach(id => {
+    ["playersModal", "wildcardsModal", "settingsModal", "confirmModal", "standingsModal"].forEach(id => {
       on(id, "click", e => { if (e.target === $(id)) closeModal(id); });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      const playEl = $("playView");
+      if (document.visibilityState === "visible" && playEl && !playEl.hidden && !playEl.classList.contains("hidden")) {
+        requestWakeLock();
+      }
     });
 
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
-        ["confirmModal", "settingsModal", "wildcardsModal", "playersModal"].forEach(id => {
+        ["confirmModal", "standingsModal", "settingsModal", "wildcardsModal", "playersModal"].forEach(id => {
           const el = $(id);
           if (el && !el.hidden && !el.classList.contains("hidden")) closeModal(id);
         });
+        return;
+      }
+
+      const playEl = $("playView");
+      const inPlay = playEl && !playEl.hidden && !playEl.classList.contains("hidden");
+      const activeTag = document.activeElement && document.activeElement.tagName;
+      if (!inPlay || isAnyModalOpen() || stageMode === "tod" || stageMode === "gate" || activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (!$("nextBtn").disabled) $("nextBtn").click();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (!$("backBtn").disabled) $("backBtn").click();
       }
     });
 
