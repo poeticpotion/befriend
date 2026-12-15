@@ -70,6 +70,7 @@
       includeWildcards: true,
       wildcardCadence: "balanced",
       wildcardDecks: ALL_WILDCARD_IDS.slice(),
+      todAdultEnabled: false,
       duoTableVoteManualAllow: false,
       players: [],
       sittingOut: [],
@@ -159,9 +160,11 @@
 
       if (!Array.isArray(state.starredIds)) state.starredIds = [];
       if (!["subtle", "balanced", "lively"].includes(state.wildcardCadence)) state.wildcardCadence = "balanced";
+      const hadLegacyAfterDark = Array.isArray(state.wildcardDecks) && state.wildcardDecks.includes("d13");
       state.wildcardDecks = Array.isArray(state.wildcardDecks)
         ? state.wildcardDecks.filter(id => ALL_WILDCARD_IDS.includes(id))
         : ALL_WILDCARD_IDS.slice();
+      state.todAdultEnabled = typeof parsed.todAdultEnabled === "boolean" ? parsed.todAdultEnabled : hadLegacyAfterDark;
 
       if (state.customRoundsPerLevel !== null && state.customRoundsPerLevel !== undefined) {
         const r = Number(state.customRoundsPerLevel);
@@ -173,6 +176,18 @@
       if (!state.seen || typeof state.seen !== "object") state.seen = {};
       if (!state.customCards || typeof state.customCards !== "object") state.customCards = {};
       if (!state.generatedCards || typeof state.generatedCards !== "object") state.generatedCards = {};
+      // Migrate any legacy d13 custom/AI cards into d08 as adult: true
+      ["customCards", "generatedCards"].forEach(bucket => {
+        if (Array.isArray(state[bucket].d13) && state[bucket].d13.length > 0) {
+          if (!Array.isArray(state[bucket].d08)) state[bucket].d08 = [];
+          state[bucket].d13.forEach(c => {
+            if (c && typeof c === "object" && c.truth && c.dare) {
+              state[bucket].d08.push(Object.assign({}, c, { adult: true }));
+            }
+          });
+          delete state[bucket].d13;
+        }
+      });
       if (!Array.isArray(state.usedDigIds)) state.usedDigIds = [];
       if (state.homeTab !== "classic" && state.homeTab !== "party") state.homeTab = "classic";
       if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
@@ -238,6 +253,7 @@
   let pendingDealAnim = null;
   let confirmAction = null;
   let draftWildcards = ALL_WILDCARD_IDS.slice();
+  let draftTodAdult = false;
   let draftDuoManualAllow = false;
   let draftCadence = "balanced";
   let hostUnlocked = false;
@@ -335,9 +351,9 @@
   function normalizeCard(deckId, raw, fallbackId, source) {
     if (deckId === "d08") {
       if (raw && typeof raw === "object") {
-        return { id: raw.id || fallbackId, deckId, truth: String(raw.truth || ""), dare: String(raw.dare || ""), source };
+        return { id: raw.id || fallbackId, deckId, truth: String(raw.truth || ""), dare: String(raw.dare || ""), adult: !!raw.adult, source };
       }
-      return { id: fallbackId, deckId, truth: String(raw || ""), dare: "Let [Friend] invent a 15-second table dare for you right now.", source };
+      return { id: fallbackId, deckId, truth: String(raw || ""), dare: "Let [Friend] invent a 15-second table dare for you right now.", adult: false, source };
     }
     if (raw && typeof raw === "object" && typeof raw.text === "string") {
       return { id: raw.id || fallbackId, deckId, text: raw.text, source };
@@ -345,18 +361,22 @@
     return { id: fallbackId, deckId, text: String(raw || ""), source };
   }
 
-  function getDeckCards(deckId) {
+  function getDeckCards(deckId, includeFiltered = false) {
     const deck = getDeck(deckId);
     const base = deck.cards.map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_base_${i}`, "BASE"));
     const custom = (state.customCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_cust_${i}`, "CUSTOM"));
     const generated = (state.generatedCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_ai_${i}`, "GEMINI AI"));
-    return [...base, ...custom, ...generated];
+    const all = [...base, ...custom, ...generated];
+    if (deckId === "d08" && !includeFiltered && !state.todAdultEnabled) {
+      return all.filter(c => !c.adult);
+    }
+    return all;
   }
 
   function findCardById(cardId) {
     for (let i = 0; i < DECKS.length; i++) {
       const d = DECKS[i];
-      const found = getDeckCards(d.id).find(c => c.id === cardId);
+      const found = getDeckCards(d.id, true).find(c => c.id === cardId);
       if (found) return { deck: d, card: found };
     }
     return null;
@@ -791,7 +811,10 @@
     ).join("\n- ");
 
     let formatInstruction = "";
-    if (deckId === "d08") {
+    const generatingAdultTod = deckId === "d08" && !!state.todAdultEnabled;
+    if (generatingAdultTod) {
+      formatInstruction = `Return a JSON array of EXACTLY 5 objects, each with {"truth": "...", "dare": "..."}. 18+ After Dark mode is enabled for a consenting adult table: Truths should be bold, unfiltered late-night romantic, dating, or bedroom confessions; Dares should be high-tension, flirty, consensual in-person dares (safe and respectful of boundaries). Use [Friend] naturally in several prompts.`;
+    } else if (deckId === "d08") {
       formatInstruction = `Return a JSON array of EXACTLY 5 objects, each with {"truth": "...", "dare": "..."}. Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
     } else if (deckId === "d09") {
       formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
@@ -823,7 +846,9 @@
       arr.forEach((raw, idx) => {
         const id = `${deckId}_ai_${Date.now()}_${idx}`;
         if (deckId === "d08" && raw && typeof raw === "object" && raw.truth && raw.dare) {
-          validNew.push({ id, truth: String(raw.truth).trim(), dare: String(raw.dare).trim() });
+          const itemObj = { id, truth: String(raw.truth).trim(), dare: String(raw.dare).trim() };
+          if (generatingAdultTod) itemObj.adult = true;
+          validNew.push(itemObj);
         } else if (deckId !== "d08") {
           const txt = typeof raw === "string" ? raw.trim() : (raw && typeof raw.text === "string" ? raw.text.trim() : "");
           if (txt.length > 8) validNew.push({ id, text: txt });
@@ -999,10 +1024,11 @@
     const cadenceLabel = cadenceLabels[state.wildcardCadence] || "Every 2 rounds";
     $("mixWildcardsChk").checked = state.includeWildcards && state.wildcardDecks.length > 0;
 
+    const adultNote = (state.todAdultEnabled && effective.includes("d08")) ? " \u2022 18+ on" : "";
     if (!state.includeWildcards || effective.length === 0) el.textContent = "Wildcards off";
-    else if (duoAutoSkipped && effective.length === 5) el.textContent = `${cadenceLabel} \u2022 5 of 6 decks (Table Vote skipped for 2p)`;
-    else if (effective.length === ALL_WILDCARD_IDS.length) el.textContent = `${cadenceLabel} \u2022 All 6 decks`;
-    else el.textContent = `${cadenceLabel} \u2022 ${effective.length} of 6 decks`;
+    else if (duoAutoSkipped && effective.length === 5) el.textContent = `${cadenceLabel} \u2022 5 of 6 decks (Table Vote skipped for 2p)${adultNote}`;
+    else if (effective.length === ALL_WILDCARD_IDS.length) el.textContent = `${cadenceLabel} \u2022 All 6 decks${adultNote}`;
+    else el.textContent = `${cadenceLabel} \u2022 ${effective.length} of 6 decks${adultNote}`;
   }
 
   function renderDeckCardHtml(deck) {
@@ -1013,6 +1039,23 @@
     const left = Math.max(0, total - played);
     const pct = total > 0 ? Math.round((played / total) * 100) : 0;
 
+    let todOptHtml = "";
+    if (deck.id === "d08") {
+      const adultCount = getDeckCards("d08", true).filter(c => c.adult).length;
+      const isOn = !!state.todAdultEnabled;
+      todOptHtml = `
+        <div class="deck-opt-row${isOn ? " on" : ""}" data-tod-opt-wrap="1">
+          <div class="deck-opt-copy">
+            <strong>After Dark <span class="badge-3plus">18+</span></strong>
+            <span>${isOn ? `${adultCount} bolder adult cards mixed in` : `Off • toggle to add ${adultCount} bolder cards`}</span>
+          </div>
+          <button type="button" class="deck-opt-pill${isOn ? " on" : ""}" data-toggle-tod-adult="1" role="switch" aria-checked="${isOn}">
+            ${isOn ? "18+ ON" : "18+ OFF"}
+          </button>
+        </div>
+      `;
+    }
+
     return `
       <div class="card-surface deck-card" role="button" tabindex="0" data-open-deck="${deck.id}">
         <div class="deck-card-top">
@@ -1020,6 +1063,7 @@
           <span class="deck-left-count">${left} ${left === 1 ? "CARD" : "CARDS"} LEFT</span>
         </div>
         <p class="deck-desc">${esc(deck.desc)}</p>
+        ${todOptHtml}
         <div class="deck-prog-row">
           <span class="deck-prog-label">${pct}% played</span>
           ${played > 0 ? `<button type="button" class="btn-inline-reset" data-inline-reset="${deck.id}">Reset</button>` : ""}
@@ -1103,6 +1147,16 @@
     $("classicDecksMount").innerHTML = classicHtml;
     $("partyDecksMount").innerHTML = DECKS.filter(d => d.kind === "party").map(renderDeckCardHtml).join("");
 
+    document.querySelectorAll("[data-tod-opt-wrap]").forEach(wrap => {
+      wrap.addEventListener("click", e => {
+        e.stopPropagation();
+        state.todAdultEnabled = !state.todAdultEnabled;
+        saveState();
+        renderHome();
+        toast(state.todAdultEnabled ? "After Dark (18+) enabled for Truth or Dare" : "After Dark (18+) turned off");
+      });
+    });
+
     document.querySelectorAll("[data-inline-reset]").forEach(btn => {
       btn.addEventListener("click", e => {
         e.stopPropagation();
@@ -1131,7 +1185,7 @@
     return {
       kind: "card", cardId: card.id, deckId: card.deckId, source: card.source || "BASE",
       level: level || getDeck(card.deckId).level || null, arcCardIndex, roundNum,
-      isWildcard: !!isWildcard, dealt: false, speaker: "", todChoice: null,
+      isWildcard: !!isWildcard, isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
       resolvedHtml: "", resolvedPlain: "", resolvedTruthHtml: "", resolvedTruthPlain: "",
       resolvedDareHtml: "", resolvedDarePlain: "", targetName: "",
       digPrompt: "", digSource: "", mindState: null, voteState: null
@@ -1350,6 +1404,7 @@
     if (!entry.dealt || forceNewSpeaker) {
       entry.speaker = drawFixedTableSpeaker();
 
+      entry.isAdult = !!card.adult;
       if (entry.deckId === "d08") {
         const tRes = resolvePromptForCard(card.truth, entry.speaker);
         const dRes = resolvePromptForCard(card.dare, entry.speaker);
@@ -1448,6 +1503,10 @@
     dealCardEntryIfNeeded(item, false);
 
     if (item.deckId === "d08" && !item.todChoice) {
+      const todBadge = $("todDeckBadge");
+      if (todBadge) todBadge.textContent = item.isAdult ? "TRUTH OR DARE \u2022 18+" : "TRUTH OR DARE";
+      const todFootLeft = $("todFootLeft");
+      if (todFootLeft) todFootLeft.textContent = item.isAdult ? "AFTER DARK \u2022 CONSENTING ADULTS" : "NO CHICKENING OUT";
       $("todFootRight").textContent = item.arcCardIndex ? `CARD ${item.arcCardIndex}` : `CARD ${session.cursor + 1}`;
       setStage("tod");
       return;
@@ -1649,8 +1708,8 @@
   function renderCardStage(entry) {
     const deck = getDeck(entry.deckId);
     const badge = $("cardDeckBadge");
-    badge.textContent = deck.title.toUpperCase();
-    badge.classList.toggle("wildcard-badge", !!entry.isWildcard);
+    badge.textContent = (entry.deckId === "d08" && entry.isAdult) ? `${deck.title.toUpperCase()} \u2022 18+` : deck.title.toUpperCase();
+    badge.classList.toggle("wildcard-badge", !!entry.isWildcard || !!entry.isAdult);
 
     const isStarred = state.starredIds.includes(entry.cardId);
     $("cardStarBtn").innerHTML = isStarred ? "&#9733;" : "&#9734;";
@@ -1923,12 +1982,17 @@
     });
 
     const mount = $("wildcardsListMount");
+    const adultCount = getDeckCards("d08", true).filter(c => c.adult).length;
     mount.innerHTML = DECKS.filter(d => d.kind === "party").map(d => {
       const autoSkipDuo = isDuo && d.id === "d11" && !draftDuoManualAllow;
       const isOn = !autoSkipDuo && draftWildcards.includes(d.id);
       const sub = autoSkipDuo ? "Auto-skipped for 2 players \u2022 toggle ON to include anyway" : (WILDCARD_MODAL_SUBS[d.id] || d.desc);
       const badge3p = d.id === "d11" ? `<span class="badge-3plus">3+</span>` : "";
-      return `<button type="button" class="wc-row${isOn ? " on" : ""}" data-wc-id="${d.id}" role="switch" aria-checked="${isOn}"><span class="wc-info"><span class="wc-name">${esc(d.title)}${badge3p}</span><span class="wc-sub">${esc(sub)}</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
+      let rowHtml = `<button type="button" class="wc-row${isOn ? " on" : ""}" data-wc-id="${d.id}" role="switch" aria-checked="${isOn}"><span class="wc-info"><span class="wc-name">${esc(d.title)}${badge3p}</span><span class="wc-sub">${esc(sub)}</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
+      if (d.id === "d08" && isOn) {
+        rowHtml += `<button type="button" class="wc-row wc-subrow${draftTodAdult ? " on" : ""}" data-wc-tod-adult="1" role="switch" aria-checked="${draftTodAdult}"><span class="wc-info"><span class="wc-name">After Dark <span class="badge-3plus">18+</span></span><span class="wc-sub">Mix in ${adultCount} bolder adult Truth or Dare cards</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
+      }
+      return rowHtml;
     }).join("");
 
     mount.querySelectorAll("[data-wc-id]").forEach(btn => {
@@ -1947,6 +2011,13 @@
         } else {
           draftWildcards.push(id);
         }
+        renderWildcardsModal();
+      });
+    });
+
+    mount.querySelectorAll("[data-wc-tod-adult]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        draftTodAdult = !draftTodAdult;
         renderWildcardsModal();
       });
     });
@@ -2207,6 +2278,7 @@
 
     on("customizeWildcardsBtn", "click", () => {
       draftWildcards = state.wildcardDecks.slice();
+      draftTodAdult = !!state.todAdultEnabled;
       draftDuoManualAllow = !!state.duoTableVoteManualAllow;
       draftCadence = state.wildcardCadence || "balanced";
       renderWildcardsModal();
@@ -2221,13 +2293,15 @@
     on("presetFastBtn", "click", () => { draftWildcards = WILDCARD_PRESETS.fast.slice(); if (getActivePlayers().length === 2) draftDuoManualAllow = true; renderWildcardsModal(); });
     on("saveWildcardsBtn", "click", () => {
       state.wildcardDecks = draftWildcards.filter(id => ALL_WILDCARD_IDS.includes(id));
+      state.todAdultEnabled = !!draftTodAdult;
       state.duoTableVoteManualAllow = !!draftDuoManualAllow;
       state.wildcardCadence = draftCadence;
       state.includeWildcards = !(state.wildcardDecks.length === 0 || getEffectiveWildcards().length === 0);
       saveState();
       renderHome();
       closeModal("wildcardsModal");
-      toast(state.includeWildcards ? `Wildcards: ${state.wildcardCadence} (${getEffectiveWildcards().length} decks)` : "Wildcards turned off");
+      const adultSuffix = (state.todAdultEnabled && getEffectiveWildcards().includes("d08")) ? " • 18+ on" : "";
+      toast(state.includeWildcards ? `Wildcards: ${state.wildcardCadence} (${getEffectiveWildcards().length} decks${adultSuffix})` : "Wildcards turned off");
     });
 
     on("startArcBtn", "click", startOrResumeArc);
@@ -2422,7 +2496,7 @@
         const truth = ($("customTruthInput").value || "").trim();
         const dare = ($("customDareInput").value || "").trim();
         if (!truth || !dare) { toast("Enter both a Truth and a Dare prompt"); return; }
-        state.customCards[deckId].push({ id: `d08_cust_${Date.now()}`, truth, dare });
+        state.customCards[deckId].push({ id: `${deckId}_cust_${Date.now()}`, truth, dare });
         $("customTruthInput").value = "";
         $("customDareInput").value = "";
       } else {
@@ -2444,7 +2518,7 @@
     on("resetSeenBtn", "click", () => {
       openConfirm({
         title: "Reset All Seen History?",
-        message: "Clears seen progress across all 12 decks, clears any paused Classic Arc, and resets Focus Pair reciprocity memory. Your players, Gemini key, starred cards, and custom cards stay safe.",
+        message: `Clears seen progress across all ${DECKS.length} decks, clears any paused Classic Arc, and resets Focus Pair reciprocity memory. Your players, Gemini key, starred cards, and custom cards stay safe.`,
         confirmLabel: "Reset All History",
         onConfirm: () => { state.seen = {}; state.guidedSession = null; state.focusPairMemory = {}; saveState(); renderHome(); toast("All seen history reset"); }
       });
