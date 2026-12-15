@@ -67,7 +67,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   max-width: 480px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding: 0 16px calc(30px + env(safe-area-inset-bottom));
+  padding: 0 calc(16px + env(safe-area-inset-right)) calc(30px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
 }
@@ -493,7 +493,6 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   padding: 6px 16px;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.12);
@@ -504,13 +503,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   align-self: center;
   margin-bottom: 10px;
   user-select: none;
-  transition: background 0.15s ease;
 }
-.turn-banner:not(.locked):hover { background: rgba(255, 255, 255, 0.18); }
-.turn-banner.locked { cursor: default; }
-.turn-banner.locked:active { transform: none; }
-.turn-banner-hint { font-size: 0.72rem; opacity: 0.76; line-height: 1; }
-.turn-banner.locked .turn-banner-hint { display: none; }
 
 /* PHYSICAL DECK STACK & DEAL ANIMATION */
 .physical-deck { position: relative; flex: 1; display: flex; flex-direction: column; margin-bottom: 28px; min-height: 375px; }
@@ -706,3 +699,157 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: spin 0.7s linear infinite; }
 
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 200; background: var(--ink-primary); color: var(--surface-cream); padding: 10px 16px; border-radius: var(--radius-pill); font-size: 0.79rem; font-weight: 800; box-shadow: var(--shadow-card); max-width: calc(100vw - 32px); text-align: center; pointer-events: none; }
+
+/* =====================================================================
+   LANDSCAPE, IPAD, LAPTOP & WIDE-SCREEN LAYOUT
+   Cards on the left, status & controls rail on the right
+   ===================================================================== */
+@media (orientation: landscape) and (min-width: 560px), (min-width: 760px) {
+  .app-shell {
+    max-width: 980px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .pill-players.icon-only {
+    width: auto;
+    padding: 9px 14px;
+    border-radius: var(--radius-pill);
+  }
+  .pill-players.icon-only #playersBtnLabel { display: inline; }
+
+  /* Home View: 2-column hero options & 2-column deck grid */
+  .hero-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  .hero-top-row,
+  .hero-title,
+  .hero-desc,
+  .pace-row,
+  .hero-cta-row { grid-column: 1 / -1; }
+  .rounds-box { grid-column: 1; margin-bottom: 14px; justify-content: space-between; }
+  .wildcard-row { grid-column: 2; margin-bottom: 14px; align-self: stretch; }
+
+  .deck-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .deck-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .deck-prog-row { margin-top: auto; }
+
+  /* Play View: Cards on Left, Controls Rail on Right */
+  .play-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1.38fr) minmax(248px, 0.85fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 20px;
+    row-gap: 0;
+    align-items: stretch;
+  }
+
+  .physical-deck {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    margin-bottom: 18px;
+    min-height: 0;
+  }
+
+  .play-subbar {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    border-radius: 18px;
+    background: rgba(0, 0, 0, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .subbar-actions { flex-wrap: wrap; }
+
+  .turn-banner {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: stretch;
+    width: 100%;
+    margin-bottom: 10px;
+  }
+
+  .play-controls {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: end;
+    justify-content: flex-end;
+    margin-bottom: 18px;
+    gap: 8px;
+  }
+
+  .nav-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .btn-next { order: -1; }
+  .btn-back { padding: 12px 16px; }
+  .swipe-hint { margin-top: 0; }
+}
+
+/* Spacious iPads & Laptops */
+@media (min-width: 920px) and (min-height: 560px) {
+  .app-shell { max-width: 1040px; }
+
+  .play-view {
+    grid-template-columns: minmax(0, 1.45fr) 336px;
+    column-gap: 28px;
+  }
+
+  .physical-deck,
+  .stage-card { min-height: min(520px, calc(100dvh - 130px)); }
+  .stage-card { padding: 28px; }
+  .prompt-body { font-size: 1.52rem; line-height: 1.36; }
+}
+
+/* Compact Landscape Phones (iPhone SE, iPhone 14/15/16, Pro Max / Duo in landscape) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .top-bar { padding: calc(8px + env(safe-area-inset-top)) 0 8px; }
+  .brand { font-size: 1.08rem; }
+  .pill-players,
+  .pill-players.icon-only { height: 34px; padding: 6px 12px; font-size: 0.76rem; }
+  .pill-back { padding: 6px 10px; font-size: 0.7rem; }
+  .btn-icon-circle { width: 34px; height: 34px; }
+
+  .play-view { column-gap: 16px; }
+  .physical-deck,
+  .stage-card { min-height: calc(100dvh - 76px); }
+  .physical-deck { margin-bottom: 14px; }
+  .stage-card { padding: 14px 18px; }
+  .prompt-body { font-size: 1.15rem; padding: 8px 4px; line-height: 1.32; }
+  .card-foot { padding-top: 8px; min-height: 22px; }
+  .interactive-zone { margin-top: 8px; padding: 10px; }
+  .tod-tile { min-height: 110px; padding: 12px; }
+  .tod-tile-title { font-size: 1.18rem; margin: 4px 0 2px; }
+  .tod-tile-cta { margin-top: 8px; }
+  .dig-reveal-box { margin-top: 8px; padding: 8px 12px; }
+  .dig-reveal-text { font-size: 0.84rem; }
+  .vote-pass-banner { padding: 7px 10px; margin-bottom: 8px; }
+  .vote-pass-name { font-size: 0.94rem; }
+  .choice-chip { padding: 6px 11px; font-size: 0.76rem; }
+
+  .play-subbar { padding: 9px 11px; gap: 6px; margin-bottom: 8px; }
+  .turn-banner { padding: 5px 12px; font-size: 0.74rem; margin-bottom: 8px; }
+  .play-controls { gap: 7px; margin-bottom: 14px; }
+  .dig-bar { padding: 9px 12px; font-size: 0.7rem; border-radius: 13px; }
+  .btn-next { padding: 12px 14px; font-size: 0.78rem; border-radius: 13px; }
+  .btn-back { padding: 9px 14px; font-size: 0.72rem; border-radius: 13px; }
+  .swipe-hint { display: none; }
+
+  .modal-sheet { max-height: 92dvh; padding: 14px 18px; }
+  .modal-backdrop.bottom-sheet .modal-sheet { max-width: 540px; }
+}

@@ -1457,72 +1457,6 @@
     }
   }
 
-  function canCycleSpeakerForEntry(entry) {
-    if (!entry || entry.kind !== "card" || getActivePlayers().length < 2) return false;
-    if (entry.deckId === "d08" && entry.todChoice) return false;
-    if (entry.deckId === "d09" && entry.mindState && entry.mindState.beat > 1) return false;
-    if (entry.deckId === "d11" && entry.voteState && entry.voteState.total > 0) return false;
-    return true;
-  }
-
-  function cycleCurrentCardSpeaker() {
-    if (!session || (stageMode !== "card" && stageMode !== "tod")) return;
-    const entry = getCurrentQueueItem();
-    if (!canCycleSpeakerForEntry(entry)) return;
-
-    const all = state.players;
-    const N = all.length;
-    const outSet = new Set(state.sittingOut || []);
-    const curIdx = all.indexOf(entry.speaker);
-    let nextSpeaker = "";
-    if (curIdx !== -1) {
-      for (let step = 1; step <= N; step++) {
-        const idx = (curIdx + step) % N;
-        if (!outSet.has(all[idx])) {
-          nextSpeaker = all[idx];
-          session.turnCursor = (idx + 1) % N;
-          break;
-        }
-      }
-    }
-    if (!nextSpeaker || nextSpeaker === entry.speaker) return;
-
-    const found = findCardById(entry.cardId);
-    const card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", truth: "", dare: "" };
-    entry.speaker = nextSpeaker;
-
-    if (entry.deckId === "d08") {
-      const tRes = resolvePromptForCard(card.truth, entry.speaker);
-      const dRes = resolvePromptForCard(card.dare, entry.speaker);
-      entry.resolvedTruthHtml = tRes.html;
-      entry.resolvedTruthPlain = tRes.plain;
-      entry.resolvedDareHtml = dRes.html;
-      entry.resolvedDarePlain = dRes.plain;
-    } else {
-      const res = resolvePromptForCard(card.text, entry.speaker);
-      entry.resolvedHtml = res.html;
-      entry.resolvedPlain = res.plain;
-      entry.targetName = res.target;
-    }
-
-    if (entry.deckId === "d09") {
-      entry.mindState = {
-        beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
-        target: entry.targetName || entry.speaker || "Friend"
-      };
-    }
-    if (entry.deckId === "d11") {
-      const counts = {};
-      getActivePlayers().forEach(p => { counts[p] = 0; });
-      entry.voteState = { counts, total: 0, revealed: false, votersDone: [] };
-    }
-
-    syncGuidedSession();
-    saveState();
-    toast(`Turn passed to ${nextSpeaker}`);
-    if (stageMode === "tod") renderPlayChrome();
-    else renderCardStage(entry);
-  }
 
   // =====================================================================
   // 10. PLAY STAGE RENDERING, GATES, AFTER HOURS & PARTY MECHANICS
@@ -1657,12 +1591,7 @@
 
     const showSpeaker = getActivePlayers().length >= 2 && isActiveCardStage && item && item.speaker;
     setVis("turnBanner", showSpeaker);
-    if (showSpeaker) {
-      $("turnBannerText").textContent = `${item.speaker}'s Turn`;
-      const canCycle = canCycleSpeakerForEntry(item);
-      $("turnBanner").classList.toggle("locked", !canCycle);
-      $("turnBanner").setAttribute("title", canCycle ? "Tap to pass turn to next friend" : "");
-    }
+    if (showSpeaker) $("turnBannerText").textContent = `${item.speaker}'s Turn`;
 
     $("digBtn").disabled = stageMode !== "card";
     const hasPendingCurated = stageMode === "card" && item && !item.curatedDigShown && !!getCuratedDigDeeper(item);
@@ -2504,7 +2433,6 @@
     on("standingsCloseBtn", "click", () => closeModal("standingsModal"));
     on("standingsDoneBtn", "click", () => closeModal("standingsModal"));
     on("afterHoursSummaryBtn", "click", () => { pendingDealAnim = "next"; renderCompleteStage(); });
-    on("turnBanner", "click", cycleCurrentCardSpeaker);
     on("plusFiveTopBtn", "click", generatePlusFiveCards);
     on("resetDeckTopBtn", "click", () => {
       if (!session || session.mode !== "standalone") return;
