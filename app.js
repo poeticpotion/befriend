@@ -260,6 +260,8 @@
   let hostUnlocked = false;
   let hostTapTimes = [];
   let starredExpanded = false;
+  let savedCardsTab = "custom";
+  let savedCardsDeckFilter = "all";
   let plusFiveLoading = false;
   const expandedClassicLevels = new Set();
   let cachedDiscoveredModel = "";
@@ -946,7 +948,8 @@
     const deckId = getTargetDeckIdForPlusFive();
     const deck = getDeck(deckId);
     const allExistingCards = getDeckCards(deckId, true);
-    const existingSample = allExistingCards.slice(-80).map(c =>
+    const promptSampleCards = getDeckCards(deckId, false);
+    const existingSample = promptSampleCards.slice(-80).map(c =>
       deckId === "d08" ? `Truth: ${c.truth} | Dare: ${c.dare}` : c.text
     ).join("\n- ");
 
@@ -2618,22 +2621,72 @@
 
   function renderCustomCardsList() {
     const mount = $("customCardsListMount");
-    const rows = [];
+    const tabCustomBtn = $("savedTabCustomBtn");
+    const tabAiBtn = $("savedTabAiBtn");
+    const filterSel = $("savedDeckFilter");
+
+    let totalCustom = 0;
+    let totalAi = 0;
     DECKS.forEach(d => {
-      (state.customCards[d.id] || []).forEach((item, idx) => {
-        const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
+      totalCustom += (state.customCards[d.id] || []).length;
+      totalAi += (state.generatedCards[d.id] || []).length;
+    });
+
+    const isAiTab = savedCardsTab === "ai";
+    if (tabCustomBtn) {
+      tabCustomBtn.textContent = `Custom (${totalCustom})`;
+      tabCustomBtn.classList.toggle("active", !isAiTab);
+      tabCustomBtn.setAttribute("aria-selected", !isAiTab ? "true" : "false");
+    }
+    if (tabAiBtn) {
+      tabAiBtn.textContent = `Gemini AI (${totalAi})`;
+      tabAiBtn.classList.toggle("active", isAiTab);
+      tabAiBtn.setAttribute("aria-selected", isAiTab ? "true" : "false");
+    }
+
+    const activeStore = isAiTab ? state.generatedCards : state.customCards;
+    const activeTotal = isAiTab ? totalAi : totalCustom;
+
+    if (filterSel) {
+      const classicOpts = DECKS.filter(d => d.kind === "classic").map(d => {
+        const cnt = (activeStore[d.id] || []).length;
+        return `<option value="${d.id}">${esc(d.title)} (${cnt})</option>`;
+      }).join("");
+      const partyOpts = getOrderedPartyDecks().map(d => {
+        const cnt = (activeStore[d.id] || []).length;
+        return `<option value="${d.id}">${esc(d.title)} (${cnt})</option>`;
+      }).join("");
+      filterSel.innerHTML = `<option value="all">All Decks (${activeTotal})</option><optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>`;
+      const validDeckIds = new Set(["all", ...DECKS.map(d => d.id)]);
+      if (!validDeckIds.has(savedCardsDeckFilter)) savedCardsDeckFilter = "all";
+      filterSel.value = savedCardsDeckFilter;
+    }
+
+    const bucketKey = isAiTab ? "ai" : "custom";
+    const sourceLabel = isAiTab ? "GEMINI AI" : "CUSTOM";
+    const labelColor = isAiTab ? "var(--ink-muted)" : "var(--accent)";
+    const decksToShow = savedCardsDeckFilter === "all"
+      ? DECKS
+      : DECKS.filter(d => d.id === savedCardsDeckFilter);
+
+    const rows = [];
+    decksToShow.forEach(d => {
+      (activeStore[d.id] || []).forEach((item, idx) => {
+        const preview = d.id === "d08" && item && typeof item === "object"
+          ? `Truth: ${item.truth} | Dare: ${item.dare}`
+          : (item && typeof item === "object" ? item.text : String(item));
         const adultTag = (item && item.adult) ? " &bull; 18+" : "";
-        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(d.title)} &bull; CUSTOM${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="custom:${d.id}:${idx}">Delete</button></div>`);
-      });
-      (state.generatedCards[d.id] || []).forEach((item, idx) => {
-        const preview = d.id === "d08" && item && typeof item === "object" ? `Truth: ${item.truth} | Dare: ${item.dare}` : (item && typeof item === "object" ? item.text : String(item));
-        const adultTag = (item && item.adult) ? " &bull; 18+" : "";
-        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--ink-muted);">${esc(d.title)} &bull; GEMINI AI${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="ai:${d.id}:${idx}">Delete</button></div>`);
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:${labelColor};">${esc(d.title)} &bull; ${sourceLabel}${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="${bucketKey}:${d.id}:${idx}">Delete</button></div>`);
       });
     });
 
-    $("customCountHeader").textContent = `YOUR CUSTOM & AI CARDS (${rows.length})`;
-    mount.innerHTML = rows.length > 0 ? rows.join("") : `<div style="font-size:0.78rem;color:var(--ink-muted);">No custom or AI-generated cards saved yet.</div>`;
+    if (rows.length > 0) {
+      mount.innerHTML = rows.join("");
+    } else {
+      const emptyDeckName = savedCardsDeckFilter === "all" ? "" : ` in ${getDeck(savedCardsDeckFilter).title}`;
+      const emptyType = isAiTab ? "Gemini AI" : "custom";
+      mount.innerHTML = `<div style="font-size:0.78rem;color:var(--ink-muted);padding:4px 2px;">No ${emptyType} cards${esc(emptyDeckName)} saved yet.</div>`;
+    }
 
     mount.querySelectorAll("[data-del-saved]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -2738,7 +2791,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.8", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.9", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -3083,9 +3136,20 @@
         $("customPromptInput").value = "";
       }
       saveState();
+      savedCardsTab = "custom";
+      if (savedCardsDeckFilter !== "all" && savedCardsDeckFilter !== deckId) {
+        savedCardsDeckFilter = deckId;
+      }
       renderCustomCardsList();
       renderHome();
       toast(savedAdultHidden ? "Saved 18+ card (enable After Dark to play)" : `Saved to ${getDeck(deckId).title}`);
+    });
+
+    on("savedTabCustomBtn", "click", () => { savedCardsTab = "custom"; renderCustomCardsList(); });
+    on("savedTabAiBtn", "click", () => { savedCardsTab = "ai"; renderCustomCardsList(); });
+    on("savedDeckFilter", "change", () => {
+      savedCardsDeckFilter = $("savedDeckFilter").value || "all";
+      renderCustomCardsList();
     });
 
     on("exportBackupBtn", "click", exportBackupJson);

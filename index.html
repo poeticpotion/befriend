@@ -389,8 +389,14 @@
           </div>
           <button id="saveCustomCardBtn" type="button" class="btn-primary btn-full" style="padding:11px 16px;font-size:0.76rem;">Save Custom Card</button>
 
-          <div id="customCountHeader" class="micro" style="color:var(--ink-muted);margin-top:4px;">YOUR CUSTOM &amp; AI CARDS (0)</div>
-          <div id="customCardsListMount" style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;"></div>
+          <div class="saved-cards-section">
+            <div class="saved-cards-tabs" role="tablist" aria-label="Saved cards source">
+              <button id="savedTabCustomBtn" type="button" class="saved-tab-btn active" role="tab" aria-selected="true">Custom (0)</button>
+              <button id="savedTabAiBtn" type="button" class="saved-tab-btn" role="tab" aria-selected="false">Gemini AI (0)</button>
+            </div>
+            <select id="savedDeckFilter" class="field-input saved-deck-filter" aria-label="Filter saved cards by deck"></select>
+            <div id="customCardsListMount" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+          </div>
         </div>
 
         <div class="settings-box">
@@ -405,7 +411,7 @@
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.4.8</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.4.9</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>

@@ -930,3 +930,39 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   .modal-sheet { max-height: 92dvh; padding: 14px 18px; }
   .modal-backdrop.bottom-sheet .modal-sheet { max-width: 540px; }
 }
+
+/* Saved Custom & Gemini AI Cards browser (Settings) */
+.saved-cards-section {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-tan);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.saved-cards-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.saved-tab-btn {
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-tan);
+  background: var(--surface-cream);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.saved-tab-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.saved-deck-filter {
+  padding: 9px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
