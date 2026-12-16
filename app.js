@@ -261,6 +261,7 @@
   let hostTapTimes = [];
   let starredExpanded = false;
   let plusFiveLoading = false;
+  const expandedClassicLevels = new Set();
   let cachedDiscoveredModel = "";
 
   let sharedAudioCtx = null;
@@ -342,6 +343,17 @@
 
   function getDeck(deckId) { return DECKS.find(d => d.id === deckId) || DECKS[0]; }
 
+  function getLevelDecks(level) {
+    return DECKS.filter(d => d.kind === "classic" && d.level === level);
+  }
+
+  function getOrderedPartyDecks() {
+    const party = DECKS.filter(d => d.kind === "party");
+    const tod = party.filter(d => d.id === "d08");
+    const rest = party.filter(d => d.id !== "d08");
+    return [...tod, ...rest];
+  }
+
   function getEffectiveWildcards() {
     let list = state.wildcardDecks.filter(id => ALL_WILDCARD_IDS.includes(id));
     if (getActivePlayers().length === 2 && !state.duoTableVoteManualAllow) {
@@ -399,6 +411,11 @@
     saveState();
   }
 
+  function resetLevelSeen(level) {
+    getLevelDecks(level).forEach(d => { state.seen[d.id] = []; });
+    saveState();
+  }
+
   // =====================================================================
   // 4. STRICT FIXED TABLE ORDER & SOFT RECIPROCITY FOCUS PAIRS
   // =====================================================================
@@ -412,10 +429,19 @@
   }
 
   /**
-   * Deterministic clockwise table rotation following the full state.players list (0 -> 1 -> 2 -> ... -> N-1),
-   * skipping anyone currently in state.sittingOut.
+   * Round & Wildcard Turn Order (v2.4.7):
+   * - Every regular round begins with the first active player (active[0]) and steps clockwise in table order.
+   * - Between-round & After Hours wildcards pick randomly across ALL active players without shifting round order.
    */
-  function drawFixedTableSpeaker() {
+  function syncTurnCursorAfterSpeaker(speakerName) {
+    if (!session || !speakerName || state.players.length === 0) return;
+    const idx = state.players.indexOf(speakerName);
+    if (idx !== -1) {
+      session.turnCursor = (idx + 1) % state.players.length;
+    }
+  }
+
+  function stepClockwiseFromSpeaker(lastSpeaker) {
     const active = getActivePlayers();
     if (active.length === 0) return "";
     if (active.length === 1) return active[0];
@@ -423,59 +449,82 @@
     const all = state.players;
     const N = all.length;
     const outSet = new Set(state.sittingOut || []);
+    const fullIdx = all.indexOf(lastSpeaker);
 
-    if (!session) return active[0];
-    if (typeof session.turnCursor !== "number" || session.turnCursor < 0) {
-      session.turnCursor = 0;
+    if (fullIdx !== -1) {
+      for (let step = 1; step <= N; step++) {
+        const idx = (fullIdx + step) % N;
+        if (!outSet.has(all[idx])) {
+          if (session) session.turnCursor = (idx + 1) % N;
+          return all[idx];
+        }
+      }
+    }
+    syncTurnCursorAfterSpeaker(active[0]);
+    return active[0];
+  }
+
+  function drawSpeakerForCard(entry) {
+    const active = getActivePlayers();
+    if (active.length === 0) return "";
+    if (active.length === 1) return active[0];
+    if (!session || !entry) return active[0];
+
+    // 1. Wildcard turns (excluding 1-round Party Encore laps): random across all active players
+    if (entry.isWildcard && !entry.isEncoreRound) {
+      return active[Math.floor(Math.random() * active.length)];
     }
 
-    let lastSpeaker = "";
+    // 2. Start of a regular round (or start of a 1-round Party Encore lap): always begin with Player 1
+    if (entry.isRoundStart) {
+      const first = active[0];
+      syncTurnCursorAfterSpeaker(first);
+      return first;
+    }
+
+    // 3. Find most recent dealt regular card (ignoring single wildcards so they never shift round order)
+    let prevRegular = null;
     for (let i = session.cursor - 1; i >= 0; i--) {
-      const prev = session.queue[i];
-      if (prev && prev.kind === "card" && prev.dealt && prev.speaker) {
-        lastSpeaker = prev.speaker;
+      const q = session.queue[i];
+      if (!q || q.kind !== "card" || !q.dealt || !q.speaker) continue;
+      if (entry.isEncoreRound) {
+        if (q.isEncoreRound) { prevRegular = q; break; }
+        continue;
+      }
+      if (!q.isWildcard) {
+        prevRegular = q;
         break;
       }
     }
 
-    if (lastSpeaker) {
-      const fullIdx = all.indexOf(lastSpeaker);
-      if (fullIdx !== -1) {
-        for (let step = 1; step <= N; step++) {
-          const idx = (fullIdx + step) % N;
-          if (!outSet.has(all[idx])) {
-            session.turnCursor = (idx + 1) % N;
-            return all[idx];
-          }
-        }
+    if (!prevRegular) {
+      const first = active[0];
+      syncTurnCursorAfterSpeaker(first);
+      return first;
+    }
+
+    // Backward-compatible round boundary reset (for resumed sessions or entering After Hours)
+    if (session.mode === "arc" && !entry.isEncoreRound) {
+      const curHasRound = typeof entry.roundNum === "number";
+      const prevHasRound = typeof prevRegular.roundNum === "number";
+      if (curHasRound && (!prevHasRound || prevRegular.roundNum !== entry.roundNum || prevRegular.level !== entry.level)) {
+        const first = active[0];
+        syncTurnCursorAfterSpeaker(first);
+        return first;
+      }
+      if (!curHasRound && prevHasRound) {
+        const first = active[0];
+        syncTurnCursorAfterSpeaker(first);
+        return first;
       }
     }
 
-    const startIdx = session.turnCursor % N;
-    for (let step = 0; step < N; step++) {
-      const idx = (startIdx + step) % N;
-      if (!outSet.has(all[idx])) {
-        session.turnCursor = (idx + 1) % N;
-        return all[idx];
-      }
-    }
-    return active[0];
+    return stepClockwiseFromSpeaker(prevRegular.speaker);
   }
 
   function peekNextTableSpeaker() {
     const active = getActivePlayers();
-    if (active.length === 0) return "";
-    if (active.length === 1) return active[0];
-
-    const all = state.players;
-    const N = all.length;
-    const outSet = new Set(state.sittingOut || []);
-    const startIdx = ((session && typeof session.turnCursor === "number" && session.turnCursor >= 0) ? session.turnCursor : 0) % N;
-    for (let step = 0; step < N; step++) {
-      const idx = (startIdx + step) % N;
-      if (!outSet.has(all[idx])) return all[idx];
-    }
-    return active[0];
+    return active.length > 0 ? active[0] : "";
   }
 
   function pruneFocusPairsAndMemory() {
@@ -648,6 +697,21 @@
   // =====================================================================
   // 5. EFRAIMIDIS-SPIRAKIS WEIGHTED SHUFFLER (2.5x STARRED ON WRAPAROUND)
   // =====================================================================
+  function interleaveCardLists(lists) {
+    const nonEmpty = lists.filter(arr => Array.isArray(arr) && arr.length > 0);
+    if (nonEmpty.length === 0) return [];
+    if (nonEmpty.length === 1) return nonEmpty[0].slice();
+    const tagged = [];
+    nonEmpty.forEach(arr => {
+      const len = arr.length;
+      arr.forEach((card, idx) => {
+        const pos = (idx + 0.15 + Math.random() * 0.7) / len;
+        tagged.push({ card, pos });
+      });
+    });
+    return tagged.sort((a, b) => a.pos - b.pos).map(x => x.card);
+  }
+
   function efraimidisSpirakisOrder(cards) {
     const starredSet = new Set(state.starredIds);
     return cards
@@ -812,8 +876,15 @@
 
   function getTargetDeckIdForPlusFive() {
     if (!session) return "d01";
-    if (session.mode === "standalone") return session.deckId;
     const item = getCurrentQueueItem();
+    if (session.mode === "standalone") {
+      if (session.deckId) return session.deckId;
+      if (item && item.deckId) return item.deckId;
+      if (Array.isArray(session.deckIds) && session.deckIds.length > 0) {
+        return session.deckIds[Math.floor(Math.random() * session.deckIds.length)];
+      }
+      return "d01";
+    }
     return (item && item.deckId) || "d01";
   }
 
@@ -886,9 +957,13 @@
 
       if (session) {
         const normalizedNew = pickedFive.map(item => normalizeCard(deckId, item, item.id, "GEMINI AI"));
-        if (session.mode === "standalone" && session.deckId === deckId) {
+        const matchesStandalone = session.mode === "standalone" && (
+          session.deckId === deckId || (Array.isArray(session.deckIds) && session.deckIds.includes(deckId))
+        );
+        if (matchesStandalone) {
           const wasComplete = stageMode === "complete";
           normalizedNew.forEach(c => session.queue.push(createCardQueueEntry(c)));
+          renumberArcCardIndices(session.queue);
           if (wasComplete) {
             pendingDealAnim = "next";
             session.cursor = session.queue.length - normalizedNew.length;
@@ -901,6 +976,7 @@
           const curItem = getCurrentQueueItem();
           const lvl = (curItem && curItem.level) || state.guidedSession.currentLevel || 1;
           const isWcDeck = getDeck(deckId).kind === "party";
+          const inheritedRound = (!isWcDeck && curItem && typeof curItem.roundNum === "number") ? curItem.roundNum : null;
 
           let prevCardNum = 0;
           for (let i = insertAt - 1; i >= 0; i--) {
@@ -911,7 +987,7 @@
           }
 
           const entries = normalizedNew.map((c, idx) =>
-            createCardQueueEntry(c, lvl, prevCardNum + idx + 1, isWcDeck, null)
+            createCardQueueEntry(c, lvl, prevCardNum + idx + 1, isWcDeck, inheritedRound)
           );
 
           session.queue.splice(insertAt, 0, ...entries);
@@ -985,11 +1061,11 @@
     const entry = getCurrentQueueItem();
     if (!entry || entry.kind !== "card") return;
 
-    // 1. First tap on any base card: serve its handcrafted card-specific Dig Deeper immediately
+    // 1. First tap on any base card: serve its handcrafted card-specific Dive Deeper immediately
     const curated = getCuratedDigDeeper(entry);
     if (curated && !entry.curatedDigShown) {
       entry.digPrompt = curated;
-      entry.digSource = "CARD FOLLOW-UP";
+      entry.digSource = "DIVE DEEPER \u2022 CARD FOLLOW-UP";
       entry.curatedDigShown = true;
       syncGuidedSession();
       renderCardStage(entry, { preserveTimer: true });
@@ -998,7 +1074,7 @@
 
     // 2. Subsequent taps (or Custom / AI cards): draw from curated offline follow-up pool
     entry.digPrompt = pickOfflineDigDeeper(entry);
-    entry.digSource = "WILDCARD FOLLOW-UP";
+    entry.digSource = "DIVE DEEPER \u2022 BONUS";
     syncGuidedSession();
     renderCardStage(entry, { preserveTimer: true });
   }
@@ -1089,6 +1165,62 @@
     `;
   }
 
+  function renderLevelCardHtml(lvl) {
+    const decks = getLevelDecks(lvl);
+    const info = LEVEL_INFO[lvl];
+    let total = 0;
+    let played = 0;
+
+    const subRowsHtml = decks.map(sub => {
+      const subCards = getDeckCards(sub.id);
+      const subSeen = getSeenSet(sub.id);
+      const subTotal = subCards.length;
+      const subPlayed = subCards.filter(c => subSeen.has(c.id)).length;
+      const subLeft = Math.max(0, subTotal - subPlayed);
+      const subPct = subTotal > 0 ? Math.round((subPlayed / subTotal) * 100) : 0;
+      total += subTotal;
+      played += subPlayed;
+
+      return `
+        <div class="subdeck-row" role="button" tabindex="0" data-open-deck="${sub.id}">
+          <div class="subdeck-info">
+            <span class="subdeck-name">${esc(sub.title)}</span>
+            <span class="subdeck-meta">${subLeft} ${subLeft === 1 ? "CARD" : "CARDS"} LEFT &bull; ${subPct}% PLAYED</span>
+          </div>
+          <div class="subdeck-actions">
+            ${subPlayed > 0 ? `<button type="button" class="btn-inline-reset" data-inline-reset="${sub.id}">Reset</button>` : ""}
+            <span class="subdeck-play-cue">Play &rarr;</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const left = Math.max(0, total - played);
+    const pct = total > 0 ? Math.round((played / total) * 100) : 0;
+    const isExpanded = expandedClassicLevels.has(lvl);
+
+    return `
+      <div class="card-surface deck-card${isExpanded ? " has-open-drawer" : ""}" role="button" tabindex="0" data-open-level="${lvl}">
+        <div class="level-card-eyebrow">LEVEL ${lvl}</div>
+        <div class="deck-card-top">
+          <h3 class="deck-title">${esc(info.name)}</h3>
+          <span class="deck-left-count">${left} ${left === 1 ? "CARD" : "CARDS"} LEFT</span>
+        </div>
+        <p class="deck-desc">${esc(info.desc)}</p>
+        <div class="deck-prog-row">
+          <span class="deck-prog-label">${pct}% played</span>
+          ${played > 0 ? `<button type="button" class="btn-inline-reset" data-reset-level="${lvl}">Reset</button>` : ""}
+          <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
+          <button type="button" class="btn-subdecks-toggle${isExpanded ? " open" : ""}" data-toggle-subdecks="${lvl}" aria-expanded="${isExpanded}">
+            <span>${decks.length} sub-decks</span>
+            <span class="subdeck-chev" aria-hidden="true">&#9662;</span>
+          </button>
+        </div>
+        ${isExpanded ? `<div class="subdecks-drawer">${subRowsHtml}</div>` : ""}
+      </div>
+    `;
+  }
+
   function getArcProgressSnapshot(gs) {
     if (!gs || !Array.isArray(gs.queue)) return { level: 1, cardNum: 1, totalCards: 1 };
     const totalCards = gs.queue.filter(q => q.kind === "card").length || 1;
@@ -1154,14 +1286,11 @@
       $("startArcBtn").innerHTML = "BEGIN LEVEL 1 &rarr;";
     }
 
-    let classicHtml = "";
-    [1, 2, 3].forEach(lvl => {
-      const decks = DECKS.filter(d => d.kind === "classic" && d.level === lvl);
-      classicHtml += `<div class="section-divider">LEVEL ${lvl} // ${LEVEL_INFO[lvl].name.toUpperCase()}</div>`;
-      classicHtml += `<div class="deck-grid">${decks.map(renderDeckCardHtml).join("")}</div>`;
-    });
-    $("classicDecksMount").innerHTML = classicHtml;
-    $("partyDecksMount").innerHTML = DECKS.filter(d => d.kind === "party").map(renderDeckCardHtml).join("");
+    $("classicDecksMount").innerHTML = `
+      <div class="section-divider">PLAY BY LEVEL</div>
+      <div class="level-deck-list">${[1, 2, 3].map(renderLevelCardHtml).join("")}</div>
+    `;
+    $("partyDecksMount").innerHTML = getOrderedPartyDecks().map(renderDeckCardHtml).join("");
 
     document.querySelectorAll("[data-tod-opt-wrap]").forEach(wrap => {
       wrap.addEventListener("click", e => {
@@ -1171,6 +1300,30 @@
         renderHome();
         toast(state.todAdultEnabled ? "After Dark (18+) enabled for Truth or Dare" : "After Dark (18+) turned off");
       });
+    });
+
+    document.querySelectorAll("[data-toggle-subdecks]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const lvl = Number(btn.getAttribute("data-toggle-subdecks"));
+        if (expandedClassicLevels.has(lvl)) expandedClassicLevels.delete(lvl);
+        else expandedClassicLevels.add(lvl);
+        renderHome();
+      });
+    });
+
+    document.querySelectorAll("[data-reset-level]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const lvl = Number(btn.getAttribute("data-reset-level"));
+        resetLevelSeen(lvl);
+        renderHome();
+        toast(`Reset Level ${lvl}: ${LEVEL_INFO[lvl].name}`);
+      });
+    });
+
+    document.querySelectorAll(".subdecks-drawer").forEach(drawer => {
+      drawer.addEventListener("click", e => e.stopPropagation());
     });
 
     document.querySelectorAll("[data-inline-reset]").forEach(btn => {
@@ -1183,11 +1336,27 @@
       });
     });
 
-    document.querySelectorAll("[data-open-deck]").forEach(cardEl => {
-      cardEl.addEventListener("click", () => startStandaloneDeck(cardEl.getAttribute("data-open-deck")));
+    document.querySelectorAll("[data-open-level]").forEach(cardEl => {
+      cardEl.addEventListener("click", () => startStandaloneLevel(Number(cardEl.getAttribute("data-open-level"))));
       cardEl.addEventListener("keydown", e => {
+        if (e.target !== cardEl) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
+          startStandaloneLevel(Number(cardEl.getAttribute("data-open-level")));
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-open-deck]").forEach(cardEl => {
+      cardEl.addEventListener("click", e => {
+        e.stopPropagation();
+        startStandaloneDeck(cardEl.getAttribute("data-open-deck"));
+      });
+      cardEl.addEventListener("keydown", e => {
+        if (e.target !== cardEl) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
           startStandaloneDeck(cardEl.getAttribute("data-open-deck"));
         }
       });
@@ -1197,11 +1366,12 @@
   // =====================================================================
   // 9. ROUND-BASED ARC BUILDER, TRANSITION GATES & AFTER HOURS
   // =====================================================================
-  function createCardQueueEntry(card, level = null, arcCardIndex = null, isWildcard = false, roundNum = null) {
+  function createCardQueueEntry(card, level = null, arcCardIndex = null, isWildcard = false, roundNum = null, isRoundStart = false, isEncoreRound = false) {
     return {
       kind: "card", cardId: card.id, deckId: card.deckId, source: card.source || "BASE",
       level: level || getDeck(card.deckId).level || null, arcCardIndex, roundNum,
-      isWildcard: !!isWildcard, isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
+      isWildcard: !!isWildcard, isRoundStart: !!isRoundStart, isEncoreRound: !!isEncoreRound,
+      isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
       resolvedHtml: "", resolvedPlain: "", resolvedTruthHtml: "", resolvedTruthPlain: "",
       resolvedDareHtml: "", resolvedDarePlain: "", targetName: "",
       digPrompt: "", digSource: "", curatedDigShown: false, mindState: null, voteState: null
@@ -1210,7 +1380,7 @@
 
   function buildLevelSegmentQueue(level, roundsCount, includeWildcards, cadence, usedIds, startCardIndex, startRoundNum = 1) {
     const seg = [];
-    const levelClassicDeckIds = DECKS.filter(d => d.kind === "classic" && d.level === level).map(d => d.id);
+    const levelClassicDeckIds = getLevelDecks(level).map(d => d.id);
     const effectiveWildcards = includeWildcards ? getEffectiveWildcards() : [];
     const lapSize = getTurnLapSize(getActivePlayers().length);
     const interval = getWildcardInterval(cadence);
@@ -1224,7 +1394,7 @@
           || drawOrderedCardsFromPool(levelClassicDeckIds, 1, new Set())[0];
         if (picked) {
           usedIds.add(picked.id);
-          seg.push(createCardQueueEntry(picked, level, cardCounter, false, r));
+          seg.push(createCardQueueEntry(picked, level, cardCounter, false, r, s === 0, false));
         }
       }
       if (effectiveWildcards.length > 0 && (r % interval === 0)) {
@@ -1233,7 +1403,7 @@
           || drawOrderedCardsFromPool(effectiveWildcards, 1, new Set())[0];
         if (wcPicked) {
           usedIds.add(wcPicked.id);
-          seg.push(createCardQueueEntry(wcPicked, level, cardCounter, true, r));
+          seg.push(createCardQueueEntry(wcPicked, level, cardCounter, true, r, false, false));
         }
       }
     }
@@ -1307,8 +1477,9 @@
     }
 
     if (newEntries.length > 0) {
-      const insertAt = session.cursor + 1;
-      session.queue.splice(insertAt, 0, ...newEntries);
+      const insertAt = session.queue.length;
+      session.queue.push(...newEntries);
+      renumberArcCardIndices(session.queue);
       state.guidedSession.afterHours = true;
       session.cursor = insertAt;
       syncGuidedSession();
@@ -1328,13 +1499,14 @@
       const picked = drawOrderedCardsFromPool(partyPool, 1, usedIds)[0] || drawOrderedCardsFromPool(partyPool, 1, new Set())[0];
       if (picked) {
         usedIds.add(picked.id);
-        newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, true, null));
+        newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, true, null, i === 0, true));
       }
     }
 
     if (newEntries.length > 0) {
-      const insertAt = session.cursor + 1;
-      session.queue.splice(insertAt, 0, ...newEntries);
+      const insertAt = session.queue.length;
+      session.queue.push(...newEntries);
+      renumberArcCardIndices(session.queue);
       state.guidedSession.afterHours = true;
       session.cursor = insertAt;
       syncGuidedSession();
@@ -1359,7 +1531,7 @@
       saveState();
     }
     session = {
-      mode: "arc", deckId: null,
+      mode: "arc", deckId: null, levelId: null, deckIds: null,
       turnCursor: typeof state.guidedSession.turnCursor === "number" ? state.guidedSession.turnCursor : 0,
       queue: state.guidedSession.queue, cursor: state.guidedSession.cursor,
       mindScores: state.guidedSession.mindScores || {}
@@ -1370,14 +1542,15 @@
   }
 
   function startStandaloneDeck(deckId) {
+    const deck = getDeck(deckId);
     const allCards = getDeckCards(deckId);
     const seen = getSeenSet(deckId);
     const unseen = allCards.filter(c => !seen.has(c.id));
 
     if (unseen.length === 0) {
       session = {
-        mode: "standalone", deckId, turnCursor: 0,
-        queue: efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, null, idx + 1, false, null)),
+        mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
+        queue: efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, deck.level || null, idx + 1, false, null)),
         cursor: allCards.length, mindScores: {}
       };
       pendingDealAnim = "next";
@@ -1386,9 +1559,64 @@
       return;
     }
 
+    const introItem = {
+      kind: "intro",
+      introType: deck.kind === "party" ? "party" : "subdeck",
+      deckId,
+      level: deck.level || null
+    };
+    const cardEntries = shuffleArray(unseen).map((c, idx) =>
+      createCardQueueEntry(c, deck.level || null, idx + 1, false, null, false)
+    );
+
     session = {
-      mode: "standalone", deckId, turnCursor: 0,
-      queue: shuffleArray(unseen).map((c, idx) => createCardQueueEntry(c, null, idx + 1, false, null)),
+      mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
+      queue: [introItem, ...cardEntries],
+      cursor: 0, mindScores: {}
+    };
+    pendingDealAnim = "next";
+    showView("play");
+    activateCurrentQueueItem();
+  }
+
+  function startStandaloneLevel(level) {
+    const decks = getLevelDecks(level);
+    const deckIds = decks.map(d => d.id);
+    const unseenLists = [];
+    const allWrappedLists = [];
+    let unseenCount = 0;
+
+    decks.forEach(d => {
+      const all = getDeckCards(d.id);
+      const seen = getSeenSet(d.id);
+      const unseen = all.filter(c => !seen.has(c.id));
+      unseenCount += unseen.length;
+      if (unseen.length > 0) unseenLists.push(shuffleArray(unseen));
+      allWrappedLists.push(efraimidisSpirakisOrder(all));
+    });
+
+    if (unseenCount === 0) {
+      const wrapped = interleaveCardLists(allWrappedLists);
+      session = {
+        mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
+        queue: wrapped.map((c, idx) => createCardQueueEntry(c, level, idx + 1, false, null)),
+        cursor: wrapped.length, mindScores: {}
+      };
+      pendingDealAnim = "next";
+      showView("play");
+      renderCompleteStage();
+      return;
+    }
+
+    const interleaved = interleaveCardLists(unseenLists);
+    const introItem = { kind: "intro", introType: "level", level, deckIds };
+    const cardEntries = interleaved.map((c, idx) =>
+      createCardQueueEntry(c, level, idx + 1, false, null, false)
+    );
+
+    session = {
+      mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
+      queue: [introItem, ...cardEntries],
       cursor: 0, mindScores: {}
     };
     pendingDealAnim = "next";
@@ -1418,7 +1646,7 @@
     const card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", truth: "", dare: "" };
 
     if (!entry.dealt || forceNewSpeaker) {
-      entry.speaker = drawFixedTableSpeaker();
+      entry.speaker = drawSpeakerForCard(entry);
 
       entry.isAdult = !!card.adult;
       if (entry.deckId === "d08") {
@@ -1516,6 +1744,7 @@
     const item = getCurrentQueueItem();
     if (!item) return;
 
+    if (item.kind === "intro") { renderIntroStage(item); return; }
     if (item.kind === "milestone") { renderMilestoneStage(item); return; }
     if (item.kind === "gate") { renderGateStage(item); return; }
     if (item.kind === "final") { renderFinalStage(item, false); return; }
@@ -1563,8 +1792,18 @@
       }
       setVis("resetDeckTopBtn", false);
     } else {
-      $("railLeft").textContent = getDeck(session.deckId).title.toUpperCase();
-      $("railRight").textContent = stageMode === "complete" ? "DECK COMPLETE" : `CARD ${session.cursor + 1} OF ${session.queue.length}`;
+      const totalStandaloneCards = session.queue.filter(q => q.kind === "card").length;
+      $("railLeft").textContent = session.levelId
+        ? `LEVEL ${session.levelId} // ${LEVEL_INFO[session.levelId].name.toUpperCase()}`
+        : getDeck(session.deckId).title.toUpperCase();
+      if (stageMode === "complete") {
+        $("railRight").textContent = session.levelId ? "LEVEL COMPLETE" : "DECK COMPLETE";
+      } else if (stageMode === "milestone") {
+        $("railRight").textContent = session.levelId ? "LEVEL INTRO" : "DECK INTRO";
+      } else {
+        const curNum = (item && item.arcCardIndex) ? item.arcCardIndex : Math.max(1, session.cursor);
+        $("railRight").textContent = `CARD ${curNum} OF ${totalStandaloneCards}`;
+      }
       setVis("resetDeckTopBtn", true);
     }
 
@@ -1596,14 +1835,19 @@
     $("digBtn").disabled = stageMode !== "card";
     const hasPendingCurated = stageMode === "card" && item && !item.curatedDigShown && !!getCuratedDigDeeper(item);
     $("digBtnLabel").innerHTML = (stageMode === "card" && item && item.digPrompt)
-      ? `&#9670; ANOTHER FOLLOW-UP`
-      : `&#9670; DIG DEEPER WILDCARD`;
+      ? `&#9670; DIVE DEEPER AGAIN`
+      : `&#9670; DIVE DEEPER`;
     $("digModeBadge").textContent = hasPendingCurated
       ? "TAILORED"
       : ((stageMode === "card" && item && item.digPrompt) ? "BONUS" : "FOLLOW-UP");
 
     $("backBtn").disabled = session.cursor <= 0 && stageMode !== "complete";
-    if (stageMode === "milestone") $("nextBtn").innerHTML = `START LEVEL ${(item && item.level) || 1} &rarr;`;
+    $("nextBtn").disabled = stageMode === "tod";
+    if (stageMode === "milestone") {
+      $("nextBtn").innerHTML = (item && item.kind === "intro")
+        ? `START DECK &rarr;`
+        : `START LEVEL ${(item && item.level) || 1} &rarr;`;
+    }
     else if (stageMode === "gate") $("nextBtn").innerHTML = item && item.isPreFinal ? `THE FINAL CARD &rarr;` : `NEXT LEVEL &rarr;`;
     else if (stageMode === "final") $("nextBtn").innerHTML = `NIGHT SUMMARY &rarr;`;
     else if (stageMode === "complete") $("nextBtn").innerHTML = session.mode === "arc" ? `END NIGHT &rarr;` : `BACK TO DECKS &rarr;`;
@@ -1621,6 +1865,101 @@
     $("msFootLeft").textContent = activeCount > 0
       ? `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} \u2022 ${rpl * activeCount} TURN CARDS`
       : `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} PER LEVEL`;
+    const footRight = $("msFootRight");
+    if (footRight) {
+      footRight.innerHTML = "TAP START BELOW &rarr;";
+      footRight.classList.add("foot-cta");
+    }
+    setStage("milestone");
+  }
+
+  function getPartyIntroMeta(deck) {
+    const activeCount = getActivePlayers().length;
+    if (deck.id === "d08") {
+      return {
+        badge: state.todAdultEnabled ? "PARTY MODE \u2022 18+ ON" : "PARTY MODE",
+        cue: state.todAdultEnabled ? "PICK YOUR PATH \u2022 AFTER DARK 18+" : "PICK YOUR PATH \u2022 LOCK IT IN",
+        brief: "Choose Truth or Dare before seeing the prompt. Once you lock in your path, there\u2019s no backing out."
+      };
+    }
+    if (deck.id === "d11") {
+      return {
+        badge: "PARTY MODE \u2022 3+ PLAYERS",
+        cue: "SECRET BALLOT \u2022 GROUP VOTE",
+        brief: activeCount >= 3
+          ? "Pass the phone around so everyone locks in a secret vote, then reveal the table\u2019s verdict together."
+          : "Read the prompt out loud and point on the count of 3 \u2014 or add 3+ friends for live secret-ballot voting."
+      };
+    }
+    if (deck.id === "d09") {
+      return {
+        badge: "PARTY MODE",
+        cue: "LOCK A SECRET \u2022 GUESS & SCORE",
+        brief: "One friend locks in a secret answer while the table guesses out loud. Nail it for +1 point, or face the stakes."
+      };
+    }
+    if (deck.id === "d12") {
+      return {
+        badge: "PARTY MODE",
+        cue: "30S COUNTDOWN \u2022 RAPID FIRE",
+        brief: "Read the prompt out loud, tap Start 30s, and beat the buzzer before time runs out."
+      };
+    }
+    if (deck.id === "d10") {
+      return {
+        badge: "PARTY MODE",
+        cue: "FINISH THE SENTENCE \u2022 ZERO FILTER",
+        brief: "Read the starter out loud and fill in the blank instinctively \u2014 first honest answer wins."
+      };
+    }
+    return {
+      badge: "PARTY MODE",
+      cue: (WILDCARD_MODAL_SUBS && WILDCARD_MODAL_SUBS[deck.id]) ? WILDCARD_MODAL_SUBS[deck.id].toUpperCase() : "PARTY DECK \u2022 TABLE SPARK",
+      brief: deck.desc
+    };
+  }
+
+  function renderIntroStage(item) {
+    const totalCards = session ? session.queue.filter(q => q.kind === "card").length : 0;
+    const countLabel = `${totalCards} ${totalCards === 1 ? "CARD" : "CARDS"} LEFT`;
+    const activeCount = getActivePlayers().length;
+
+    if (item.introType === "level") {
+      const lvl = item.level || 1;
+      const info = LEVEL_INFO[lvl];
+      const subNames = getLevelDecks(lvl).map(d => d.title);
+      $("msBadge").textContent = info.tag;
+      $("msCount").textContent = countLabel;
+      $("msSub").textContent = `COMBINED LEVEL \u2022 ${subNames.length} SUB-DECKS MIXED`;
+      $("msTitle").textContent = info.name;
+      $("msDesc").textContent = info.desc;
+      $("msFootLeft").textContent = subNames.join(" + ").toUpperCase();
+    } else {
+      const deck = getDeck(item.deckId);
+      if (deck.kind === "party") {
+        const meta = getPartyIntroMeta(deck);
+        $("msBadge").textContent = meta.badge;
+        $("msCount").textContent = countLabel;
+        $("msSub").textContent = meta.cue;
+        $("msTitle").textContent = deck.title;
+        $("msDesc").textContent = meta.brief;
+        $("msFootLeft").textContent = activeCount >= 2 ? `${activeCount} PLAYERS AT TABLE` : "PARTY MODE";
+      } else {
+        const lvl = deck.level || 1;
+        $("msBadge").textContent = `LEVEL ${lvl} \u2022 ${LEVEL_INFO[lvl].name.toUpperCase()}`;
+        $("msCount").textContent = countLabel;
+        $("msSub").textContent = "SINGLE-THEME SUB-DECK";
+        $("msTitle").textContent = deck.title;
+        $("msDesc").textContent = deck.desc;
+        $("msFootLeft").textContent = activeCount >= 2 ? `${activeCount} PLAYERS AT TABLE` : `LEVEL ${lvl} SUB-DECK`;
+      }
+    }
+
+    const footRight = $("msFootRight");
+    if (footRight) {
+      footRight.innerHTML = "START DECK &rarr;";
+      footRight.classList.add("foot-cta");
+    }
     setStage("milestone");
   }
 
@@ -1628,21 +1967,19 @@
     const activeCount = getActivePlayers().length;
     const lvl = item.level || 1;
     const rpl = (state.guidedSession && state.guidedSession.levelRounds && state.guidedSession.levelRounds[lvl]) || item.roundsCompleted || getEffectiveRoundsPerLevel(state.arcPace, activeCount);
-    const nextRoundNum = rpl + 1;
-    const lap = getTurnLapSize(activeCount);
 
     $("gateBadge").textContent = `LEVEL ${lvl} \u2022 ${LEVEL_INFO[lvl].name.toUpperCase()}`;
     $("gateRoundsTag").textContent = `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} DONE`;
-    $("gateSub").textContent = item.isPreFinal ? "REFLECTION LAPS COMPLETE" : "ROUND ROTATION COMPLETE";
-    $("gateTitle").textContent = "Want 1 More Round Here?";
+    $("gateSub").textContent = "ROUND COMPLETE";
+    $("gateTitle").textContent = "One More Round?";
     $("gateDesc").textContent = item.isPreFinal
-      ? `Add Round ${nextRoundNum} (+${lap} ${lap === 1 ? "card" : "cards"}) in Reflection, or step forward to draw The Final Card.`
-      : `Add Round ${nextRoundNum} (+${lap} ${lap === 1 ? "card" : "cards"}) in ${LEVEL_INFO[lvl].name}, or advance to Level ${item.nextLevel}: ${LEVEL_INFO[item.nextLevel].name}.`;
+      ? "Stay for another round, or move on to The Final Card."
+      : `Stay for another round, or move on to Level ${item.nextLevel}.`;
 
-    $("gateAddRoundBtn").textContent = `+1 More Round Here (Round ${nextRoundNum})`;
+    $("gateAddRoundBtn").textContent = "+1 MORE ROUND";
     $("gateAdvanceBtn").innerHTML = item.isPreFinal
-      ? `Draw The Final Card &rarr;`
-      : `Advance to Level ${item.nextLevel} &rarr;`;
+      ? `DRAW THE FINAL CARD &rarr;`
+      : `ADVANCE TO LEVEL ${item.nextLevel} &rarr;`;
     setStage("gate");
   }
 
@@ -1687,6 +2024,25 @@
       on("afterHoursEnterBtn", "click", () => { pendingDealAnim = "next"; appendAfterHoursChunk(4); });
       on("lightenUpPartyBtn", "click", () => { pendingDealAnim = "next"; appendLightenItUpPartyRound(); });
       on("endNightBtn", "click", finishClassicArc);
+    } else if (session && session.levelId) {
+      const lvl = session.levelId;
+      const lvlName = LEVEL_INFO[lvl].name;
+      $("compDeckBadge").textContent = LEVEL_INFO[lvl].tag;
+      $("compRightTag").textContent = "100% PLAYED";
+      $("compSubTag").textContent = "ALL CARDS DEALT";
+      $("compTitle").textContent = `${lvlName} Complete!`;
+      $("compDesc").textContent = "Generate 5 fresh AI cards for this level, reshuffle both sub-decks, or head back home.";
+      $("compStatsMount").innerHTML = "";
+      $("compStandingsMount").innerHTML = renderMindStandingsHtml();
+      $("compActionsMount").innerHTML = `
+        <button id="compPlusFiveBtn" type="button" class="btn-next btn-full" style="padding:13px;">Generate +5 More Cards</button>
+        <button id="compResetDeckBtn" type="button" class="pill-mini btn-full" style="justify-content:center;padding:11px;">Reset &amp; Reshuffle Level ${lvl}</button>
+        <button id="compHomeBtn" type="button" class="pill-mini btn-full" style="justify-content:center;padding:11px;">Back to Decks</button>
+      `;
+      on("compPlusFiveBtn", "click", generatePlusFiveCards);
+      on("compResetDeckBtn", "click", () => { resetLevelSeen(lvl); startStandaloneLevel(lvl); toast(`${lvlName} reshuffled`); });
+      on("compHomeBtn", "click", () => showView("home"));
+      updatePlusFiveButtonsUI();
     } else {
       const deck = getDeck(session.deckId);
       $("compDeckBadge").textContent = deck.title.toUpperCase();
@@ -1769,8 +2125,9 @@
       $("cardPromptText").innerHTML = entry.resolvedHtml;
     }
 
+    const diveLabel = String(entry.digSource || "DIVE DEEPER").replace(/DIG DEEPER/gi, "DIVE DEEPER");
     $("cardDigMount").innerHTML = entry.digPrompt
-      ? `<div class="dig-reveal-box"><div class="dig-reveal-label">&#9670; ${esc(entry.digSource || "DIG DEEPER")}</div><div class="dig-reveal-text">${esc(entry.digPrompt)}</div></div>`
+      ? `<div class="dig-reveal-box"><div class="dig-reveal-label">&#9670; ${esc(diveLabel)}</div><div class="dig-reveal-text">${esc(entry.digPrompt)}</div></div>`
       : "";
 
     $("cardFootLeft").textContent = isStarred ? "\u2605 STARRED (2.5x BOOST)" : (entry.isWildcard ? "BETWEEN-ROUND WILDCARD" : "");
@@ -2034,7 +2391,7 @@
     }
 
     const noteHtml = state.players.length >= 2
-      ? `<div class="seat-order-note">Turns follow this exact table order (1 &rarr; 2 &rarr; 3&hellip;)</div>`
+      ? `<div class="seat-order-note">Each round begins with #1 (1 &rarr; 2 &rarr; 3&hellip;) &bull; Wildcards pick randomly</div>`
       : "";
 
     const outSet = new Set(state.sittingOut || []);
@@ -2091,7 +2448,7 @@
 
     const mount = $("wildcardsListMount");
     const adultCount = getDeckCards("d08", true).filter(c => c.adult).length;
-    mount.innerHTML = DECKS.filter(d => d.kind === "party").map(d => {
+    mount.innerHTML = getOrderedPartyDecks().map(d => {
       const autoSkipDuo = isDuo && d.id === "d11" && !draftDuoManualAllow;
       const isOn = !autoSkipDuo && draftWildcards.includes(d.id);
       const sub = autoSkipDuo ? "Auto-skipped for 2 players \u2022 toggle ON to include anyway" : (WILDCARD_MODAL_SUBS[d.id] || d.desc);
@@ -2133,7 +2490,7 @@
 
   function populateCustomDeckSelect() {
     const classicOpts = DECKS.filter(d => d.kind === "classic").map(d => `<option value="${d.id}">${esc(d.title)} (Level ${d.level})</option>`).join("");
-    const partyOpts = DECKS.filter(d => d.kind === "party").map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
+    const partyOpts = getOrderedPartyDecks().map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
     $("customDeckSelect").innerHTML = `<optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>`;
   }
 
@@ -2306,7 +2663,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.7", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -2436,6 +2793,17 @@
     on("plusFiveTopBtn", "click", generatePlusFiveCards);
     on("resetDeckTopBtn", "click", () => {
       if (!session || session.mode !== "standalone") return;
+      if (session.levelId) {
+        const lvl = session.levelId;
+        const lvlName = LEVEL_INFO[lvl].name;
+        openConfirm({
+          title: `Reset Level ${lvl}: ${lvlName}?`,
+          message: `Clear seen history across ${lvlName} and deal a fresh mixed deck?`,
+          confirmLabel: "Reset & Deal",
+          onConfirm: () => { resetLevelSeen(lvl); startStandaloneLevel(lvl); toast(`${lvlName} reshuffled`); }
+        });
+        return;
+      }
       const deck = getDeck(session.deckId);
       openConfirm({
         title: `Reset ${deck.title}?`,
@@ -2443,6 +2811,12 @@
         confirmLabel: "Reset & Deal",
         onConfirm: () => { resetSingleDeckSeen(deck.id); startStandaloneDeck(deck.id); toast(`${deck.title} reshuffled`); }
       });
+    });
+
+    on("msFootRight", "click", () => {
+      if (stageMode === "milestone" && $("nextBtn") && !$("nextBtn").disabled) {
+        $("nextBtn").click();
+      }
     });
 
     on("gateAddRoundBtn", "click", () => {
@@ -2509,7 +2883,8 @@
       if (stageMode === "complete") {
         if (session.queue.length > 0) {
           pendingDealAnim = "back";
-          session.cursor = session.queue.length - 1;
+          session.cursor = Math.max(0, Math.min(session.cursor, session.queue.length - 1));
+          syncGuidedSession();
           activateCurrentQueueItem();
         }
         return;
@@ -2525,7 +2900,7 @@
     });
 
     on("nextBtn", "click", () => {
-      if (!session) return;
+      if (!session || stageMode === "tod") return;
       if (stageMode === "final") { pendingDealAnim = "next"; renderCompleteStage(); return; }
       if (stageMode === "complete") { if (session.mode === "arc") finishClassicArc(); else showView("home"); return; }
       if (session.cursor < session.queue.length - 1) {

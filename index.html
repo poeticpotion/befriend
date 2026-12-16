@@ -78,9 +78,18 @@
                 <span id="roundsAutoNote">Auto-scaled for table size</span>
               </div>
               <div class="stepper-ctrl">
-                <button id="roundsDecBtn" type="button" class="stepper-btn" aria-label="Decrease rounds per level">&minus;</button>
+                <button id="roundsDecBtn" type="button" class="stepper-btn" aria-label="Decrease rounds per level">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="2.25" y1="6" x2="9.75" y2="6"></line>
+                  </svg>
+                </button>
                 <span id="roundsValDisplay" class="stepper-val">3</span>
-                <button id="roundsIncBtn" type="button" class="stepper-btn" aria-label="Increase rounds per level">+</button>
+                <button id="roundsIncBtn" type="button" class="stepper-btn" aria-label="Increase rounds per level">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="2.25" y1="6" x2="9.75" y2="6"></line>
+                    <line x1="6" y1="2.25" x2="6" y2="9.75"></line>
+                  </svg>
+                </button>
               </div>
             </div>
             <div class="rounds-preview-row">
@@ -205,7 +214,7 @@
           </div>
           <div class="card-foot">
             <span id="msFootLeft">CLASSIC ARC</span>
-            <span>TAP NEXT TO DEAL &rarr;</span>
+            <span id="msFootRight">TAP NEXT TO DEAL &rarr;</span>
           </div>
         </div>
 
@@ -216,13 +225,13 @@
             <span id="gateRoundsTag" class="micro">ROUNDS DONE</span>
           </div>
           <div style="margin:auto 0;text-align:center;">
-            <div id="gateSub" class="prompt-sub">ROUND ROTATION COMPLETE</div>
-            <div id="gateTitle" class="prompt-body" style="font-size:1.48rem;padding:6px 0 8px;">Want 1 More Round Here?</div>
+            <div id="gateSub" class="prompt-sub">ROUND COMPLETE</div>
+            <div id="gateTitle" class="prompt-body" style="font-size:1.48rem;padding:6px 0 8px;">One More Round?</div>
             <p id="gateDesc" style="margin:0 auto;max-width:340px;font-size:0.9rem;line-height:1.48;color:rgba(255,255,255,0.88);"></p>
           </div>
           <div class="interactive-zone" style="background:rgba(255,255,255,0.06);border-color:rgba(212,160,86,0.34);padding:12px;display:flex;flex-direction:column;gap:8px;">
-            <button id="gateAddRoundBtn" type="button" class="btn-gold btn-full">+1 More Round Here</button>
-            <button id="gateAdvanceBtn" type="button" class="btn-next btn-full" style="padding:13px 14px;font-size:0.8rem;letter-spacing:0.05em;white-space:nowrap;">Advance &rarr;</button>
+            <button id="gateAddRoundBtn" type="button" class="btn-gold btn-full">+1 MORE ROUND</button>
+            <button id="gateAdvanceBtn" type="button" class="btn-next btn-full" style="padding:13px 14px;font-size:0.8rem;letter-spacing:0.05em;white-space:nowrap;">ADVANCE &rarr;</button>
           </div>
         </div>
 
@@ -261,7 +270,7 @@
 
       <div class="play-controls">
         <button id="digBtn" type="button" class="dig-bar">
-          <span id="digBtnLabel">&#9670; DIG DEEPER WILDCARD</span>
+          <span id="digBtnLabel">&#9670; DIVE DEEPER</span>
           <span id="digModeBadge" class="dig-count">FOLLOW-UP</span>
         </button>
         <div class="nav-row">
@@ -396,7 +405,7 @@
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.4.6</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.4.7</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>

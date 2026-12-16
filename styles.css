@@ -334,6 +334,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .stepper-btn {
   width: 28px;
   height: 28px;
+  padding: 0;
   border-radius: 50%;
   background: var(--surface-elev);
   border: 1px solid var(--border-tan);
@@ -343,7 +344,15 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  line-height: 1;
+  line-height: 0;
+}
+
+.stepper-btn svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .stepper-val { font-family: var(--font-mono); font-size: 0.82rem; font-weight: 800; color: var(--ink-primary); min-width: 22px; text-align: center; }
@@ -466,8 +475,75 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .deck-prog-row { display: flex; align-items: center; gap: 10px; }
 .deck-prog-label { font-size: 0.75rem; font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
 .btn-inline-reset { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent); font-size: 0.68rem; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
-.prog-track { flex: 1; height: 5px; border-radius: 999px; background: var(--border-tan); overflow: hidden; }
+.prog-track { flex: 1; min-width: 44px; height: 5px; border-radius: 999px; background: var(--border-tan); overflow: hidden; }
 .prog-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
+
+/* COMBINED LEVEL CARDS & EXPANDABLE SUB-DECKS */
+.level-deck-list { display: flex; flex-direction: column; gap: 14px; }
+.level-card-eyebrow { font-family: var(--font-mono); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 4px; }
+.deck-card.has-open-drawer:active { transform: none; }
+
+.btn-subdecks-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  border: 1px solid var(--border-tan);
+  color: var(--ink-primary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-subdecks-toggle.open {
+  background: var(--accent-soft);
+  border-color: rgba(92, 17, 24, 0.28);
+  color: var(--accent);
+}
+
+.subdeck-chev {
+  display: inline-block;
+  font-size: 0.68rem;
+  line-height: 1;
+  transition: transform 0.18s ease;
+}
+
+.btn-subdecks-toggle.open .subdeck-chev { transform: rotate(180deg); }
+
+.subdecks-drawer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-tan);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: default;
+}
+
+.subdeck-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border-tan);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.subdeck-row:hover { border-color: rgba(92, 17, 24, 0.28); }
+.subdeck-row:active { transform: scale(0.99); }
+.subdeck-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.subdeck-name { font-family: var(--font-display); font-size: 1.02rem; font-weight: 700; color: var(--accent); line-height: 1.2; }
+.subdeck-meta { font-family: var(--font-mono); font-size: 0.63rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+.subdeck-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.subdeck-play-cue { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
 
 /* PLAY VIEW */
 .play-view { flex: 1; display: flex; flex-direction: column; }
@@ -559,8 +635,9 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 
 .card-foot { font-family: var(--font-mono); display: flex; align-items: center; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border-tan); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); min-height: 28px; }
 .crimson-card .card-foot { border-top-color: rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.78); }
+.crimson-card .foot-cta { color: var(--gold); cursor: pointer; }
 
-/* DIG DEEPER DRAWER */
+/* DIVE DEEPER DRAWER */
 .dig-reveal-box { margin-top: 10px; padding: 12px 14px; border-radius: 15px; background: var(--accent-soft); border: 1px solid rgba(92, 17, 24, 0.22); text-align: center; }
 .dig-reveal-label { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; color: var(--accent); text-transform: uppercase; margin-bottom: 4px; }
 .dig-reveal-text { font-size: 0.9rem; font-weight: 700; color: var(--ink-primary); line-height: 1.4; }
