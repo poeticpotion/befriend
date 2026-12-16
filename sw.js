@@ -1,4 +1,4 @@
-const CACHE_NAME = "befriend-v2.4.9";
+const CACHE_NAME = "befriend-v2.4.10";
 
 const CORE_ASSETS = [
   "./",
