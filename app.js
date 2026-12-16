@@ -888,6 +888,52 @@
     return (item && item.deckId) || "d01";
   }
 
+  const DEDUPE_STOP_WORDS = new Set([
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "between", "but", "by",
+    "can", "could", "did", "do", "does", "for", "friend", "from", "had", "has", "have",
+    "here", "how", "if", "in", "into", "is", "it", "its", "just", "me", "more", "most",
+    "my", "of", "on", "one", "or", "our", "out", "really", "so", "someone", "something",
+    "table", "that", "the", "their", "them", "they", "thing", "this", "to", "was", "we",
+    "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you", "your"
+  ]);
+
+  function normalizePromptForDedupe(str) {
+    return String(str || "")
+      .toLowerCase()
+      .replace(/\[friend(?:\s+[ab])?\]/gi, " ")
+      .replace(/_{2,}/g, " ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function makePromptSignature(str) {
+    const norm = normalizePromptForDedupe(str);
+    const tokens = new Set(norm.split(" ").filter(w => w.length >= 3 && !DEDUPE_STOP_WORDS.has(w)));
+    return { norm, tokens };
+  }
+
+  function isNearDuplicateSignature(sigA, sigB) {
+    if (!sigA.norm || !sigB.norm) return false;
+    if (sigA.norm === sigB.norm) return true;
+    const minLen = Math.min(sigA.norm.length, sigB.norm.length);
+    if (minLen >= 24 && (sigA.norm.includes(sigB.norm) || sigB.norm.includes(sigA.norm))) return true;
+    if (sigA.tokens.size === 0 || sigB.tokens.size === 0) return false;
+    let overlap = 0;
+    sigA.tokens.forEach(t => { if (sigB.tokens.has(t)) overlap++; });
+    const union = sigA.tokens.size + sigB.tokens.size - overlap;
+    const jaccard = union > 0 ? overlap / union : 0;
+    const containment = overlap / Math.min(sigA.tokens.size, sigB.tokens.size);
+    return jaccard >= 0.58 || (overlap >= 4 && containment >= 0.78);
+  }
+
+  function hasDuplicateMatch(sig, sigList) {
+    for (let i = 0; i < sigList.length; i++) {
+      if (isNearDuplicateSignature(sig, sigList[i])) return true;
+    }
+    return false;
+  }
+
   async function generatePlusFiveCards() {
     if (plusFiveLoading) return;
     const apiKey = (state.geminiApiKey || "").trim();
@@ -899,33 +945,34 @@
 
     const deckId = getTargetDeckIdForPlusFive();
     const deck = getDeck(deckId);
-    const existingSample = getDeckCards(deckId).slice(-18).map(c =>
+    const allExistingCards = getDeckCards(deckId, true);
+    const existingSample = allExistingCards.slice(-80).map(c =>
       deckId === "d08" ? `Truth: ${c.truth} | Dare: ${c.dare}` : c.text
     ).join("\n- ");
 
     let formatInstruction = "";
     const generatingAdultTod = deckId === "d08" && !!state.todAdultEnabled;
     if (generatingAdultTod) {
-      formatInstruction = `Return a JSON array of EXACTLY 5 objects, each with {"truth": "...", "dare": "..."}. 18+ After Dark mode is enabled for a consenting adult table: Truths should be bold, unfiltered late-night romantic, dating, or bedroom confessions; Dares should be high-tension, flirty, consensual in-person dares (safe and respectful of boundaries). Use [Friend] naturally in several prompts.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"truth": "...", "dare": "..."}. 18+ After Dark mode is enabled for a consenting adult table: Truths should be bold, unfiltered late-night romantic, dating, or bedroom confessions; Dares should be high-tension, flirty, consensual in-person dares (safe and respectful of boundaries). Use [Friend] naturally in several prompts.`;
     } else if (deckId === "d08") {
-      formatInstruction = `Return a JSON array of EXACTLY 5 objects, each with {"truth": "...", "dare": "..."}. Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"truth": "...", "dare": "..."}. Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
     } else if (deckId === "d09") {
-      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
     } else if (deckId === "d10") {
-      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST be a punchy fill-in-the-blank sentence starter containing "______" (6 underscores). Optionally reference [Friend] on 1-2 cards.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST be a punchy fill-in-the-blank sentence starter containing "______" (6 underscores). Optionally reference [Friend] on 1-2 cards.`;
     } else if (deckId === "d11") {
-      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST begin with "Who at this table..." or "Who here..." for a fun group superlative vote.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST begin with "Who at this table..." or "Who here..." for a fun group superlative vote.`;
     } else if (deckId === "d12") {
-      formatInstruction = `Return a JSON array of EXACTLY 5 strings. Every string MUST be a high-energy 30-second rapid-fire list, pitch, or hype challenge.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST be a high-energy 30-second rapid-fire list, pitch, or hype challenge.`;
     } else {
-      formatInstruction = `Return a JSON array of EXACTLY 5 strings matching the emotional depth of "${deck.title}" (${deck.desc}). Naturally include [Friend] on 2 cards and [Friend A] / [Friend B] on 1 card; keep the remaining 2 cards universal for the speaker.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings matching the emotional depth of "${deck.title}" (${deck.desc}). Naturally include [Friend] on 3 cards and [Friend A] / [Friend B] on 1 card; keep the remaining 3 cards universal for the speaker.`;
     }
 
     const prompt = [
       `You are writing cards for "Befriend", a sharp, warm, emotionally intelligent tabletop card game for close friends.`,
       `Deck: "${deck.title}" — ${deck.desc}`,
       formatInstruction,
-      `Keep each prompt concise (1-2 sentences max), conversational, zero clichés, and completely distinct from these existing prompts:\n- ${existingSample}`
+      `Keep each prompt concise (1-2 sentences max), conversational, zero clichés, and completely distinct in topic and phrasing from every existing prompt below:\n- ${existingSample}`
     ].join("\n\n");
 
     plusFiveLoading = true;
@@ -935,20 +982,46 @@
       const parsed = await callGeminiJson(prompt, { timeoutMs: 18000 });
       const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.cards) ? parsed.cards : []);
       const validNew = [];
+      let parsedCount = 0;
+
+      // Instant in-memory duplicate & near-duplicate filter against all cards in this deck
+      const existingSigs = deckId === "d08"
+        ? {
+            truths: allExistingCards.map(c => makePromptSignature(c.truth)),
+            dares: allExistingCards.map(c => makePromptSignature(c.dare))
+          }
+        : allExistingCards.map(c => makePromptSignature(c.text));
 
       arr.forEach((raw, idx) => {
+        if (validNew.length >= 5) return;
         const id = `${deckId}_ai_${Date.now()}_${idx}`;
         if (deckId === "d08" && raw && typeof raw === "object" && raw.truth && raw.dare) {
-          const itemObj = { id, truth: String(raw.truth).trim(), dare: String(raw.dare).trim() };
+          const truth = String(raw.truth).trim();
+          const dare = String(raw.dare).trim();
+          if (truth.length <= 8 || dare.length <= 8) return;
+          parsedCount++;
+          const tSig = makePromptSignature(truth);
+          const dSig = makePromptSignature(dare);
+          if (hasDuplicateMatch(tSig, existingSigs.truths) || hasDuplicateMatch(dSig, existingSigs.dares)) return;
+          existingSigs.truths.push(tSig);
+          existingSigs.dares.push(dSig);
+          const itemObj = { id, truth, dare };
           if (generatingAdultTod) itemObj.adult = true;
           validNew.push(itemObj);
         } else if (deckId !== "d08") {
           const txt = typeof raw === "string" ? raw.trim() : (raw && typeof raw.text === "string" ? raw.text.trim() : "");
-          if (txt.length > 8) validNew.push({ id, text: txt });
+          if (txt.length <= 8) return;
+          parsedCount++;
+          const sig = makePromptSignature(txt);
+          if (hasDuplicateMatch(sig, existingSigs)) return;
+          existingSigs.push(sig);
+          validNew.push({ id, text: txt });
         }
       });
 
-      if (validNew.length === 0) throw new Error("INVALID_CARDS_FORMAT");
+      if (validNew.length === 0) {
+        throw new Error(parsedCount > 0 ? "ALL_DUPLICATES" : "INVALID_CARDS_FORMAT");
+      }
 
       if (!Array.isArray(state.generatedCards[deckId])) state.generatedCards[deckId] = [];
       const pickedFive = validNew.slice(0, 5);
@@ -1003,7 +1076,9 @@
       const msg = String(err && err.message || "");
       toast(/401|403|API_KEY_INVALID/i.test(msg)
         ? "Invalid Gemini API key — check Settings"
-        : "Couldn't reach Gemini right now. Check connection or key.");
+        : (/ALL_DUPLICATES/.test(msg)
+          ? "Generated cards were too similar to existing ones — tap +5 Cards again"
+          : "Couldn't reach Gemini right now. Check connection or key."));
     } finally {
       plusFiveLoading = false;
       updatePlusFiveButtonsUI();
@@ -2663,7 +2738,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.7", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.8", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
