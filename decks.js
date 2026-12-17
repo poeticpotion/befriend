@@ -6,19 +6,19 @@
   // =====================================================================
   const LEVEL_INFO = {
     "1": {
-        "name": "Perception",
-        "tag": "LEVEL 1 • PERCEPTION",
-        "desc": "Playful read-the-room observations, initial impressions, and the everyday sparks people notice first."
+        "name": "Glimpses",
+        "tag": "LEVEL 1 • GLIMPSES",
+        "desc": "First impressions, playful reads, and the everyday quirks people notice first."
     },
     "2": {
-        "name": "Connection",
-        "tag": "LEVEL 2 • CONNECTION",
-        "desc": "Unspoken chemistry, shared turning points, and the moments that actually build trust around this table."
+        "name": "Bonds",
+        "tag": "LEVEL 2 • BONDS",
+        "desc": "Unspoken chemistry, shared turning points, and the quiet moments that build real trust."
     },
     "3": {
-        "name": "Reflection",
-        "tag": "LEVEL 3 • REFLECTION",
-        "desc": "After-hours honesty, emotional growth, and what you want to carry forward from tonight."
+        "name": "Depths",
+        "tag": "LEVEL 3 • DEPTHS",
+        "desc": "Late-night honesty, real growth, and what you want to carry forward from tonight."
     }
 };
 

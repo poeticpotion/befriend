@@ -1376,8 +1376,8 @@
 
     $("heroTitle").textContent = isQuick ? "Play the Quick Arc" : "Play the Full Arc";
     $("heroDesc").innerHTML = isQuick
-      ? `A brisk ${roundsPerLevel}-round-per-level arc through <strong>Perception</strong>, <strong>Connection</strong>, and <strong>Reflection</strong>, with gates to add rounds or draw <strong>The Final Card</strong>.`
-      : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Perception</strong>, <strong>Connection</strong>, and <strong>Reflection</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
+      ? `A brisk ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, with gates to add rounds or draw <strong>The Final Card</strong>.`
+      : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
 
     const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
     setVis("arcResumeBadge", hasPausedArc);
@@ -1969,12 +1969,13 @@
   function renderMilestoneStage(item) {
     const activeCount = getActivePlayers().length;
     const rpl = (state.guidedSession && state.guidedSession.levelRounds && state.guidedSession.levelRounds[item.level]) || getEffectiveRoundsPerLevel(state.arcPace, activeCount);
-    $("msBadge").textContent = item.tag;
+    const liveInfo = LEVEL_INFO[item.level];
+    $("msBadge").textContent = (liveInfo && liveInfo.tag) || item.tag;
     $("msCount").textContent = `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"}`;
     setVis("msSub", true);
     $("msSub").textContent = `ENTERING LEVEL ${item.level} OF 3`;
-    $("msTitle").textContent = item.name;
-    $("msDesc").textContent = item.desc;
+    $("msTitle").textContent = (liveInfo && liveInfo.name) || item.name;
+    $("msDesc").textContent = (liveInfo && liveInfo.desc) || item.desc;
     $("msFootLeft").textContent = activeCount > 0
       ? `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} \u2022 ${rpl * activeCount} TURN CARDS`
       : `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"} PER LEVEL`;
@@ -2853,7 +2854,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.5.1", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.5.3", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
