@@ -87,6 +87,8 @@
       focusPairs: [],
       focusBias: 0.45,
       focusPairMemory: {},
+      riggedCards: [],
+      rigSpacing: 2,
       starredIds: [],
       seen: {},
       customCards: {},
@@ -166,7 +168,9 @@
       if (!state.focusPairMemory || typeof state.focusPairMemory !== "object" || Array.isArray(state.focusPairMemory)) {
         state.focusPairMemory = {};
       }
-      pruneFocusPairsAndMemory();
+      if (!Array.isArray(state.riggedCards)) state.riggedCards = [];
+      if (![1, 2, 3].includes(Number(state.rigSpacing))) state.rigSpacing = 2;
+      else state.rigSpacing = Number(state.rigSpacing);
 
       if (!Array.isArray(state.starredIds)) state.starredIds = [];
       if (!["subtle", "balanced", "lively"].includes(state.wildcardCadence)) state.wildcardCadence = "balanced";
@@ -198,6 +202,34 @@
           delete state[bucket].d13;
         }
       });
+      // Migrate legacy bundled d08 seen & starred IDs (e.g. d08_1 -> d08_1_t, d08_1_d)
+      const allD08Ids = new Set(getDeckCards("d08", true).map(c => c.id));
+      if (Array.isArray(state.seen.d08) && state.seen.d08.length > 0) {
+        const migratedSeen = [];
+        state.seen.d08.forEach(cid => {
+          if (allD08Ids.has(cid)) {
+            if (!migratedSeen.includes(cid)) migratedSeen.push(cid);
+          } else {
+            if (allD08Ids.has(`${cid}_t`) && !migratedSeen.includes(`${cid}_t`)) migratedSeen.push(`${cid}_t`);
+            if (allD08Ids.has(`${cid}_d`) && !migratedSeen.includes(`${cid}_d`)) migratedSeen.push(`${cid}_d`);
+          }
+        });
+        state.seen.d08 = migratedSeen;
+      }
+      if (state.starredIds.length > 0) {
+        const migratedStars = [];
+        state.starredIds.forEach(cid => {
+          if (!String(cid).startsWith("d08_") || allD08Ids.has(cid)) {
+            if (!migratedStars.includes(cid)) migratedStars.push(cid);
+          } else {
+            if (allD08Ids.has(`${cid}_t`) && !migratedStars.includes(`${cid}_t`)) migratedStars.push(`${cid}_t`);
+            if (allD08Ids.has(`${cid}_d`) && !migratedStars.includes(`${cid}_d`)) migratedStars.push(`${cid}_d`);
+          }
+        });
+        state.starredIds = migratedStars;
+      }
+      pruneFocusPairsAndMemory();
+
       if (!Array.isArray(state.usedDigIds)) state.usedDigIds = [];
       if (state.homeTab !== "classic" && state.homeTab !== "party" && state.homeTab !== "editions") state.homeTab = "classic";
       if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
@@ -211,6 +243,12 @@
           if (typeof gs.turnCursor !== "number" || gs.turnCursor < 0) {
             gs.turnCursor = 0;
           }
+          if (!Array.isArray(gs.rigDealtIds)) gs.rigDealtIds = [];
+          if (typeof gs.lastRigCardTurn !== "number") gs.lastRigCardTurn = -999;
+          if (typeof gs.dealtCardCount !== "number") {
+            gs.dealtCardCount = gs.queue.filter(q => q && q.kind === "card" && q.dealt).length;
+          }
+          if (typeof gs.rigJitter !== "number") gs.rigJitter = 0;
           ensurePreFinalGate(gs);
         }
       }
@@ -267,6 +305,12 @@
   let draftDuoManualAllow = false;
   let draftCadence = "balanced";
   let hostUnlocked = false;
+  let hostRigDeckId = "d08";
+  let hostRigPairKey = "";
+  let hostRigTodFilter = "all";
+  let hostRigSearch = "";
+  let hostRigRecipient = "either";
+  let hostRigCardId = "";
   let hostTapTimes = [];
   let starredExpanded = false;
   let savedCardsTab = "custom";
@@ -377,25 +421,49 @@
     return list;
   }
 
-  function normalizeCard(deckId, raw, fallbackId, source) {
+  function normalizeDeckCards(deckId, raw, fallbackId, source) {
     if (deckId === "d08") {
       if (raw && typeof raw === "object") {
-        return { id: raw.id || fallbackId, deckId, truth: String(raw.truth || ""), dare: String(raw.dare || ""), adult: !!raw.adult, source };
+        if ((raw.todType === "truth" || raw.todType === "dare") && typeof raw.text === "string") {
+          const cid = raw.id || fallbackId;
+          return [{
+            id: cid, deckId, todType: raw.todType, text: raw.text,
+            adult: !!raw.adult, source, digKey: raw.digKey || cid
+          }];
+        }
+        const baseId = raw.id || fallbackId;
+        const out = [];
+        const truthTxt = String(raw.truth || "").trim();
+        const dareTxt = String(raw.dare || "").trim();
+        if (truthTxt) {
+          out.push({ id: `${baseId}_t`, deckId, todType: "truth", text: truthTxt, adult: !!raw.adult, source, digKey: baseId });
+        }
+        if (dareTxt) {
+          out.push({ id: `${baseId}_d`, deckId, todType: "dare", text: dareTxt, adult: !!raw.adult, source, digKey: baseId });
+        }
+        return out;
       }
-      return { id: fallbackId, deckId, truth: String(raw || ""), dare: "Let [Friend] invent a 15-second table dare for you right now.", adult: false, source };
+      const txt = String(raw || "").trim();
+      return txt ? [{ id: `${fallbackId}_t`, deckId, todType: "truth", text: txt, adult: false, source, digKey: fallbackId }] : [];
     }
     if (raw && typeof raw === "object" && typeof raw.text === "string") {
-      return { id: raw.id || fallbackId, deckId, text: raw.text, source };
+      return [{ id: raw.id || fallbackId, deckId, text: raw.text, source }];
     }
-    return { id: fallbackId, deckId, text: String(raw || ""), source };
+    return [{ id: fallbackId, deckId, text: String(raw || ""), source }];
   }
 
   function getDeckCards(deckId, includeFiltered = false) {
     const deck = getDeck(deckId);
-    const base = deck.cards.map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_base_${i}`, "BASE"));
-    const custom = (state.customCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_cust_${i}`, "CUSTOM"));
-    const generated = (state.generatedCards[deckId] || []).map((raw, i) => normalizeCard(deckId, raw, (raw && raw.id) || `${deckId}_ai_${i}`, "GEMINI AI"));
-    const all = [...base, ...custom, ...generated];
+    const all = [];
+    deck.cards.forEach((raw, i) => {
+      all.push(...normalizeDeckCards(deckId, raw, (raw && raw.id) || `${deckId}_base_${i}`, "BASE"));
+    });
+    (state.customCards[deckId] || []).forEach((raw, i) => {
+      all.push(...normalizeDeckCards(deckId, raw, (raw && raw.id) || `${deckId}_cust_${i}`, "CUSTOM"));
+    });
+    (state.generatedCards[deckId] || []).forEach((raw, i) => {
+      all.push(...normalizeDeckCards(deckId, raw, (raw && raw.id) || `${deckId}_ai_${i}`, "GEMINI AI"));
+    });
     if (deckId === "d08" && !includeFiltered && !state.todAdultEnabled) {
       return all.filter(c => !c.adult);
     }
@@ -551,6 +619,198 @@
     Object.keys(state.focusPairMemory || {}).forEach(k => {
       if (!activeKeys.has(k)) delete state.focusPairMemory[k];
     });
+    if (!Array.isArray(state.riggedCards)) state.riggedCards = [];
+    state.riggedCards = state.riggedCards.filter(rig => {
+      if (!rig || !rig.cardId || !Array.isArray(rig.pair) || rig.pair.length !== 2) return false;
+      const pk = canonicalPairKey(rig.pair[0], rig.pair[1]);
+      if (!activeKeys.has(pk)) return false;
+      const found = findCardById(rig.cardId);
+      if (!found) return false;
+      rig.pairKey = pk;
+      rig.deckId = found.deck.id;
+      rig.todType = found.card.todType || null;
+      if (rig.recipient !== "either" && rig.recipient !== "pair_both" && !rig.pair.includes(rig.recipient)) {
+        rig.recipient = "either";
+      }
+      return true;
+    });
+  }
+
+  function ensureSessionRigState(targetSession = session) {
+    if (!targetSession) return;
+    if (!Array.isArray(targetSession.rigDealtIds)) targetSession.rigDealtIds = [];
+    if (typeof targetSession.lastRigCardTurn !== "number") targetSession.lastRigCardTurn = -999;
+    if (typeof targetSession.dealtCardCount !== "number") {
+      targetSession.dealtCardCount = Array.isArray(targetSession.queue)
+        ? targetSession.queue.filter(q => q && q.kind === "card" && q.dealt).length
+        : 0;
+    }
+    if (typeof targetSession.rigJitter !== "number") targetSession.rigJitter = 0;
+  }
+
+  function getReservedRigCardIds(targetSession = session) {
+    const activeSet = new Set(getActivePlayers());
+    const activePairKeys = new Set((state.focusPairs || []).map(([a, b]) => canonicalPairKey(a, b)));
+    const dealtSet = new Set(targetSession && Array.isArray(targetSession.rigDealtIds) ? targetSession.rigDealtIds : []);
+    const reserved = new Set();
+    (state.riggedCards || []).forEach(rig => {
+      if (!rig || !rig.cardId || dealtSet.has(rig.id)) return;
+      if (!Array.isArray(rig.pair) || rig.pair.length !== 2) return;
+      if (!activePairKeys.has(canonicalPairKey(rig.pair[0], rig.pair[1]))) return;
+      if (!activeSet.has(rig.pair[0]) || !activeSet.has(rig.pair[1])) return;
+      reserved.add(rig.cardId);
+    });
+    return reserved;
+  }
+
+  function countRemainingUndealtInScope(entry) {
+    if (!session || !Array.isArray(session.queue)) return 99;
+    let count = 0;
+    for (let i = Math.max(0, session.cursor); i < session.queue.length; i++) {
+      const q = session.queue[i];
+      if (!q || q.kind !== "card" || q.dealt) continue;
+      if (session.mode === "arc") {
+        if (entry.isWildcard) {
+          if (q.isWildcard) count++;
+        } else if (!q.isWildcard && q.level === entry.level) {
+          count++;
+        }
+      } else {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  function isRigSpacingReady(entry, isTod = false) {
+    if (!session) return false;
+    ensureSessionRigState(session);
+    const activeCount = getActivePlayers().length;
+    const lap = Math.max(2, activeCount);
+    const mode = [1, 2, 3].includes(Number(state.rigSpacing)) ? Number(state.rigSpacing) : 2;
+
+    let warmup = mode === 1 ? 1 : (mode === 3 ? Math.max(2, lap) : Math.min(3, Math.max(1, Math.floor(lap / 2))));
+    if (isTod && session.mode === "standalone") {
+      warmup = Math.min(warmup, 1);
+    }
+
+    let minGap = mode === 1
+      ? Math.max(3, lap)
+      : (mode === 3 ? Math.max(8, Math.round(lap * 2.5)) : Math.max(5, Math.round(lap * 1.75)));
+
+    const remaining = countRemainingUndealtInScope(entry);
+    const isNearEnd = remaining <= lap;
+    if (isNearEnd) {
+      warmup = 0;
+      minGap = remaining <= 2 ? 1 : Math.min(minGap, 2);
+    }
+
+    const dealtSoFar = session.dealtCardCount || 0;
+    if (session.rigDealtIds.length === 0) {
+      return dealtSoFar >= warmup;
+    }
+    const turnsSince = dealtSoFar - session.lastRigCardTurn;
+    const jitter = isNearEnd ? 0 : (session.rigJitter || 0);
+    return turnsSince >= (minGap + jitter);
+  }
+
+  function doesRigMatchRecipient(rig, speaker, activePlayers) {
+    if (!speaker || !rig || !Array.isArray(rig.pair)) return false;
+    if (rig.recipient === "pair_both") {
+      return activePlayers.length >= 3 ? !rig.pair.includes(speaker) : rig.pair.includes(speaker);
+    }
+    if (rig.recipient === "either") {
+      return rig.pair.includes(speaker);
+    }
+    return speaker === rig.recipient;
+  }
+
+  function doesRigMatchScope(rig, entry, todType) {
+    if (!rig || !entry) return false;
+    const rigDeck = getDeck(rig.deckId);
+    if (!rigDeck) return false;
+
+    if (todType) {
+      return rig.deckId === "d08" && rig.todType === todType;
+    }
+    if (entry.deckId === "d08") return false;
+
+    if (session && session.mode === "standalone") {
+      if (session.deckId) return rig.deckId === session.deckId;
+      if (session.levelId) return rigDeck.kind === "classic" && rigDeck.level === session.levelId;
+      return false;
+    }
+    if (session && session.mode === "arc") {
+      if (entry.isWildcard) {
+        return rigDeck.kind === "party" && rig.deckId !== "d08" && getEffectiveWildcards().includes(rig.deckId);
+      }
+      return rigDeck.kind === "classic" && rigDeck.level === entry.level;
+    }
+    return false;
+  }
+
+  function findEligibleRiggedCard(entry, todType = null) {
+    if (!session || !entry || !entry.speaker || !Array.isArray(state.riggedCards) || state.riggedCards.length === 0) return null;
+    ensureSessionRigState(session);
+    const active = getActivePlayers();
+    if (active.length < 2) return null;
+    if (!isRigSpacingReady(entry, !!todType)) return null;
+
+    const activeSet = new Set(active);
+    const activePairKeys = new Set((state.focusPairs || []).map(([a, b]) => canonicalPairKey(a, b)));
+    const dealtSet = new Set(session.rigDealtIds || []);
+
+    for (let i = 0; i < state.riggedCards.length; i++) {
+      const rig = state.riggedCards[i];
+      if (!rig || dealtSet.has(rig.id)) continue;
+      if (!Array.isArray(rig.pair) || rig.pair.length !== 2) continue;
+      const pk = canonicalPairKey(rig.pair[0], rig.pair[1]);
+      if (!activePairKeys.has(pk)) continue;
+      if (!activeSet.has(rig.pair[0]) || !activeSet.has(rig.pair[1])) continue;
+      if (!doesRigMatchScope(rig, entry, todType)) continue;
+      if (!doesRigMatchRecipient(rig, entry.speaker, active)) continue;
+      const found = findCardById(rig.cardId);
+      if (!found) continue;
+      return { rig, card: found.card };
+    }
+    return null;
+  }
+
+  function shouldMorphWildcardToTodForRig(entry) {
+    if (!session || session.mode !== "arc" || !entry || !entry.isWildcard || entry.deckId === "d08" || !entry.speaker) return false;
+    if (!getEffectiveWildcards().includes("d08")) return false;
+    if (!Array.isArray(state.riggedCards) || state.riggedCards.length === 0) return false;
+    if (!isRigSpacingReady(entry, true)) return false;
+
+    const active = getActivePlayers();
+    const activeSet = new Set(active);
+    const activePairKeys = new Set((state.focusPairs || []).map(([a, b]) => canonicalPairKey(a, b)));
+    const dealtSet = new Set(session.rigDealtIds || []);
+
+    return state.riggedCards.some(rig => {
+      if (!rig || rig.deckId !== "d08" || dealtSet.has(rig.id)) return false;
+      if (!Array.isArray(rig.pair) || rig.pair.length !== 2) return false;
+      if (!activePairKeys.has(canonicalPairKey(rig.pair[0], rig.pair[1]))) return false;
+      if (!activeSet.has(rig.pair[0]) || !activeSet.has(rig.pair[1])) return false;
+      return doesRigMatchRecipient(rig, entry.speaker, active) && !!findCardById(rig.cardId);
+    });
+  }
+
+  function buildRigOverride(rig, speaker) {
+    if (!rig || !Array.isArray(rig.pair) || rig.pair.length !== 2) return {};
+    const partner = rig.pair[0] === speaker ? rig.pair[1] : (rig.pair[1] === speaker ? rig.pair[0] : null);
+    return {
+      forcedSingleTarget: partner || null,
+      forcedPairTargets: rig.pair.slice()
+    };
+  }
+
+  function recordRigFired(rigId) {
+    if (!session || !rigId) return;
+    ensureSessionRigState(session);
+    if (!session.rigDealtIds.includes(rigId)) session.rigDealtIds.push(rigId);
+    session.lastRigCardTurn = session.dealtCardCount || 0;
+    session.rigJitter = Math.random() < 0.5 ? 0 : 1;
   }
 
   function getPairMem(a, b) {
@@ -649,9 +909,14 @@
 
   function hl(name) { return `<span class="player-hl">${esc(name)}</span>`; }
 
-  function resolvePromptForCard(rawText, speaker) {
+  function resolvePromptForCard(rawText, speaker, options = {}) {
     const raw = String(rawText || "");
     const players = getActivePlayers();
+    const dryRun = !!(options && options.dryRun);
+    const forcedSingle = options && options.forcedSingleTarget ? options.forcedSingleTarget : null;
+    const forcedPair = options && Array.isArray(options.forcedPairTargets) && options.forcedPairTargets.length === 2
+      ? options.forcedPairTargets
+      : null;
 
     if (players.length === 0) {
       const adapted = raw.replace(/the person to your (?:right|left)/gi, "the person beside you");
@@ -695,12 +960,50 @@
     const hasSingle = /\[Friend\]/i.test(raw);
     const hasPair = /\[Friend A\]/i.test(raw) || /\[Friend B\]/i.test(raw);
 
-    const friend = hasSingle
-      ? resolveSingleTargetSoftReciprocity(speaker, others)
-      : others[Math.floor(Math.random() * others.length)];
-    const [friendA, friendB] = hasPair
-      ? resolvePairTargetsSoftReciprocity(speaker, others)
-      : [others[0], others[1] || speaker];
+    let friend;
+    if (hasSingle) {
+      if (forcedSingle && others.includes(forcedSingle)) {
+        friend = forcedSingle;
+        if (!dryRun) {
+          const mem = getPairMem(speaker, friend);
+          if (mem.owedSpeaker === speaker) mem.owedSpeaker = null;
+          else if (mem.owedSpeaker == null) mem.owedSpeaker = friend;
+          saveState();
+        }
+      } else if (dryRun) {
+        friend = others[Math.floor(Math.random() * others.length)];
+      } else {
+        friend = resolveSingleTargetSoftReciprocity(speaker, others);
+      }
+    } else {
+      friend = others[Math.floor(Math.random() * others.length)];
+    }
+
+    let friendA = others[0];
+    let friendB = others[1] || speaker;
+    if (hasPair) {
+      if (forcedPair && others.includes(forcedPair[0]) && others.includes(forcedPair[1])) {
+        friendA = forcedPair[0];
+        friendB = forcedPair[1];
+        if (!dryRun) {
+          const mem = getPairMem(friendA, friendB);
+          if (mem.lastABFirst === friendA) [friendA, friendB] = [friendB, friendA];
+          else if (mem.lastABFirst !== friendB && Math.random() < 0.5) [friendA, friendB] = [friendB, friendA];
+          mem.lastABFirst = friendA;
+          saveState();
+        }
+      } else if (forcedPair && (others.includes(forcedPair[0]) || others.includes(forcedPair[1]))) {
+        const partner = others.includes(forcedPair[0]) ? forcedPair[0] : forcedPair[1];
+        const rest = others.filter(p => p !== partner);
+        const second = rest.length > 0 ? rest[Math.floor(Math.random() * rest.length)] : speaker;
+        [friendA, friendB] = Math.random() < 0.5 ? [partner, second] : [second, partner];
+      } else if (dryRun) {
+        const sh = shuffleArray(others);
+        [friendA, friendB] = [sh[0], sh[1] || speaker];
+      } else {
+        [friendA, friendB] = resolvePairTargetsSoftReciprocity(speaker, others);
+      }
+    }
 
     const html = esc(raw)
       .replace(/\[Friend\]/gi, hl(friend))
@@ -739,18 +1042,98 @@
       .map(x => x.card);
   }
 
+  function makeTodSlotCard() {
+    return { id: null, deckId: "d08", isTodSlot: true, source: "BASE", adult: false };
+  }
+
   function drawOrderedCardsFromPool(deckIds, count, excludeCardIds = new Set()) {
+    const reservedRigs = getReservedRigCardIds();
+    // For multi-deck party wildcard pools containing Truth or Dare, choose the deck fairly first
+    // so independent Truth+Dare pools (94-128 prompts) don't outweigh 32-card party decks.
+    if (deckIds.length > 1 && deckIds.includes("d08")) {
+      const picks = [];
+      const localExcl = new Set(excludeCardIds);
+      for (let i = 0; i < count; i++) {
+        const decksWithUnseen = deckIds.filter(did => {
+          const seenSet = getSeenSet(did);
+          return getDeckCards(did).some(c => !seenSet.has(c.id) && !localExcl.has(c.id));
+        });
+        const candidateDecks = decksWithUnseen.length > 0 ? decksWithUnseen : deckIds;
+        const chosenDid = candidateDecks[Math.floor(Math.random() * candidateDecks.length)];
+        if (chosenDid === "d08") {
+          picks.push(makeTodSlotCard());
+        } else {
+          const drawn = drawOrderedCardsFromPool([chosenDid], 1, localExcl)[0]
+            || drawOrderedCardsFromPool([chosenDid], 1, new Set())[0];
+          if (drawn) {
+            if (drawn.id) localExcl.add(drawn.id);
+            picks.push(drawn);
+          }
+        }
+      }
+      return picks;
+    }
+
+    if (deckIds.length === 1 && deckIds[0] === "d08") {
+      return Array.from({ length: count }, () => makeTodSlotCard());
+    }
+
     const unseen = [];
     const seen = [];
+    const reservedFallback = [];
     deckIds.forEach(did => {
       const seenSet = getSeenSet(did);
       getDeckCards(did).forEach(card => {
         if (excludeCardIds.has(card.id)) return;
+        if (reservedRigs.has(card.id)) {
+          reservedFallback.push(card);
+          return;
+        }
         if (!seenSet.has(card.id)) unseen.push(card);
         else seen.push(card);
       });
     });
-    return [...shuffleArray(unseen), ...efraimidisSpirakisOrder(seen)].slice(0, count);
+    return [...shuffleArray(unseen), ...efraimidisSpirakisOrder(seen), ...shuffleArray(reservedFallback)].slice(0, count);
+  }
+
+  function drawTodCardForChoice(choice, entry) {
+    const rigged = findEligibleRiggedCard(entry, choice);
+    if (rigged) return { card: rigged.card, rig: rigged.rig };
+
+    const allSide = getDeckCards("d08").filter(c => c.todType === choice);
+    const seenSet = getSeenSet("d08");
+    const usedInSession = new Set(
+      (session && Array.isArray(session.queue) ? session.queue : [])
+        .filter(q => q && q.kind === "card" && q.deckId === "d08" && q.cardId)
+        .map(q => q.cardId)
+    );
+    const reservedRigs = getReservedRigCardIds();
+
+    const unseenFresh = allSide.filter(c => !seenSet.has(c.id) && !usedInSession.has(c.id) && !reservedRigs.has(c.id));
+    if (unseenFresh.length > 0) {
+      return { card: unseenFresh[Math.floor(Math.random() * unseenFresh.length)], rig: null };
+    }
+    const seenFresh = allSide.filter(c => !usedInSession.has(c.id) && !reservedRigs.has(c.id));
+    if (seenFresh.length > 0) {
+      return { card: efraimidisSpirakisOrder(seenFresh)[0], rig: null };
+    }
+    const anyNonReserved = allSide.filter(c => !reservedRigs.has(c.id));
+    if (anyNonReserved.length > 0) {
+      return { card: efraimidisSpirakisOrder(anyNonReserved)[0], rig: null };
+    }
+    if (allSide.length > 0) {
+      return { card: efraimidisSpirakisOrder(allSide)[0], rig: null };
+    }
+    return {
+      card: {
+        id: `d08_fallback_${Date.now()}`, deckId: "d08", todType: choice,
+        text: choice === "dare"
+          ? "Let [Friend] invent a 15-second table dare for you right now."
+          : "Share one candid truth nobody at this table has heard yet.",
+        adult: false, source: "BASE", digKey: null
+      },
+      rig: null
+    };
   }
 
   // =====================================================================
@@ -963,15 +1346,15 @@
     const allExistingCards = getDeckCards(deckId, true);
     const promptSampleCards = getDeckCards(deckId, false);
     const existingSample = promptSampleCards.slice(-80).map(c =>
-      deckId === "d08" ? `Truth: ${c.truth} | Dare: ${c.dare}` : c.text
+      deckId === "d08" ? `[${(c.todType || "truth").toUpperCase()}] ${c.text}` : c.text
     ).join("\n- ");
 
     let formatInstruction = "";
     const generatingAdultTod = deckId === "d08" && !!state.todAdultEnabled;
     if (generatingAdultTod) {
-      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"truth": "...", "dare": "..."}. 18+ After Dark mode is enabled for a consenting adult table: Truths should be bold, unfiltered late-night romantic, dating, or bedroom confessions; Dares should be high-tension, flirty, consensual in-person dares (safe and respectful of boundaries). Use [Friend] naturally in several prompts.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"type": "truth" or "dare", "text": "..."} (include 4 truths and 3 dares). 18+ After Dark mode is enabled for a consenting adult table: Truths should be bold, unfiltered late-night romantic, dating, or bedroom confessions; Dares should be high-tension, flirty, consensual in-person dares (safe and respectful of boundaries). Use [Friend] naturally in several prompts.`;
     } else if (deckId === "d08") {
-      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"truth": "...", "dare": "..."}. Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"type": "truth" or "dare", "text": "..."} (include 4 truths and 3 dares). Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
     } else if (deckId === "d09") {
       formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
     } else if (deckId === "d10") {
@@ -1006,27 +1389,42 @@
       // Instant in-memory duplicate & near-duplicate filter against all cards in this deck
       const existingSigs = deckId === "d08"
         ? {
-            truths: allExistingCards.map(c => makePromptSignature(c.truth)),
-            dares: allExistingCards.map(c => makePromptSignature(c.dare))
+            truths: allExistingCards.filter(c => c.todType === "truth").map(c => makePromptSignature(c.text)),
+            dares: allExistingCards.filter(c => c.todType === "dare").map(c => makePromptSignature(c.text))
           }
         : allExistingCards.map(c => makePromptSignature(c.text));
 
       arr.forEach((raw, idx) => {
         if (validNew.length >= 5) return;
-        const id = `${deckId}_ai_${Date.now()}_${idx}`;
-        if (deckId === "d08" && raw && typeof raw === "object" && raw.truth && raw.dare) {
-          const truth = String(raw.truth).trim();
-          const dare = String(raw.dare).trim();
-          if (truth.length <= 8 || dare.length <= 8) return;
-          parsedCount++;
-          const tSig = makePromptSignature(truth);
-          const dSig = makePromptSignature(dare);
-          if (hasDuplicateMatch(tSig, existingSigs.truths) || hasDuplicateMatch(dSig, existingSigs.dares)) return;
-          existingSigs.truths.push(tSig);
-          existingSigs.dares.push(dSig);
-          const itemObj = { id, truth, dare };
-          if (generatingAdultTod) itemObj.adult = true;
-          validNew.push(itemObj);
+        const baseTs = `${deckId}_ai_${Date.now()}_${idx}`;
+        if (deckId === "d08" && raw && typeof raw === "object") {
+          if ((raw.type === "truth" || raw.type === "dare" || raw.todType === "truth" || raw.todType === "dare") && raw.text) {
+            const kind = (raw.type || raw.todType) === "dare" ? "dare" : "truth";
+            const txt = String(raw.text).trim();
+            if (txt.length <= 8) return;
+            parsedCount++;
+            const sig = makePromptSignature(txt);
+            const bucket = kind === "dare" ? existingSigs.dares : existingSigs.truths;
+            if (hasDuplicateMatch(sig, bucket)) return;
+            bucket.push(sig);
+            const itemObj = { id: `${baseTs}_${kind[0]}`, todType: kind, text: txt };
+            if (generatingAdultTod) itemObj.adult = true;
+            validNew.push(itemObj);
+          } else if (raw.truth || raw.dare) {
+            [["truth", raw.truth], ["dare", raw.dare]].forEach(([kind, val]) => {
+              if (validNew.length >= 5 || !val) return;
+              const txt = String(val).trim();
+              if (txt.length <= 8) return;
+              parsedCount++;
+              const sig = makePromptSignature(txt);
+              const bucket = kind === "dare" ? existingSigs.dares : existingSigs.truths;
+              if (hasDuplicateMatch(sig, bucket)) return;
+              bucket.push(sig);
+              const itemObj = { id: `${baseTs}_${kind[0]}`, todType: kind, text: txt };
+              if (generatingAdultTod) itemObj.adult = true;
+              validNew.push(itemObj);
+            });
+          }
         } else if (deckId !== "d08") {
           const txt = typeof raw === "string" ? raw.trim() : (raw && typeof raw.text === "string" ? raw.text.trim() : "");
           if (txt.length <= 8) return;
@@ -1048,7 +1446,9 @@
       saveState();
 
       if (session) {
-        const normalizedNew = pickedFive.map(item => normalizeCard(deckId, item, item.id, "GEMINI AI"));
+        const normalizedNew = deckId === "d08"
+          ? pickedFive.map(() => makeTodSlotCard())
+          : pickedFive.flatMap(item => normalizeDeckCards(deckId, item, item.id, "GEMINI AI"));
         const matchesStandalone = session.mode === "standalone" && (
           session.deckId === deckId || (Array.isArray(session.deckIds) && session.deckIds.includes(deckId))
         );
@@ -1119,7 +1519,8 @@
 
   function getCuratedDigDeeper(entry) {
     if (!entry || !entry.cardId || !CARD_DIG_DEEPER) return "";
-    const rawEntry = CARD_DIG_DEEPER[entry.cardId];
+    const digKey = entry.digKey || (entry.deckId === "d08" ? String(entry.cardId).replace(/_[td]$/, "") : entry.cardId);
+    const rawEntry = CARD_DIG_DEEPER[digKey] || CARD_DIG_DEEPER[entry.cardId];
     if (!rawEntry) return "";
     let raw = "";
     if (entry.deckId === "d08" && typeof rawEntry === "object") {
@@ -1127,7 +1528,7 @@
     } else if (typeof rawEntry === "string") {
       raw = rawEntry;
     }
-    return raw ? resolvePromptForCard(raw, entry.speaker).plain : "";
+    return raw ? resolvePromptForCard(raw, entry.speaker, { dryRun: true }).plain : "";
   }
 
   function pickOfflineDigDeeper(entry) {
@@ -1144,12 +1545,12 @@
       available = bucket.slice();
     }
     // Avoid immediately repeating the currently displayed follow-up if alternatives exist
-    const nonRepeat = available.filter(p => resolvePromptForCard(p, entry.speaker).plain !== entry.digPrompt);
+    const nonRepeat = available.filter(p => resolvePromptForCard(p, entry.speaker, { dryRun: true }).plain !== entry.digPrompt);
     const pool = nonRepeat.length > 0 ? nonRepeat : available;
     const raw = pool[Math.floor(Math.random() * pool.length)];
     state.usedDigIds.push(raw);
     saveState();
-    return resolvePromptForCard(raw, entry.speaker).plain;
+    return resolvePromptForCard(raw, entry.speaker, { dryRun: true }).plain;
   }
 
   function triggerDigDeeper() {
@@ -1235,7 +1636,7 @@
         <div class="deck-opt-row${isOn ? " on" : ""}" data-tod-opt-wrap="1">
           <div class="deck-opt-copy">
             <strong>After Dark <span class="badge-3plus">18+</span></strong>
-            <span>${isOn ? `${adultCount} bolder adult cards mixed in` : `Off • toggle to add ${adultCount} bolder cards`}</span>
+            <span>${isOn ? `${adultCount} bolder adult prompts mixed in` : `Off • toggle to add ${adultCount} bolder prompts`}</span>
           </div>
           <button type="button" class="deck-opt-pill${isOn ? " on" : ""}" data-toggle-tod-adult="1" role="switch" aria-checked="${isOn}">
             ${isOn ? "18+ ON" : "18+ OFF"}
@@ -1475,7 +1876,8 @@
   // =====================================================================
   function createCardQueueEntry(card, level = null, arcCardIndex = null, isWildcard = false, roundNum = null, isRoundStart = false, isEncoreRound = false) {
     return {
-      kind: "card", cardId: card.id, deckId: card.deckId, source: card.source || "BASE",
+      kind: "card", cardId: card.id || null, deckId: card.deckId, source: card.source || "BASE",
+      digKey: card.digKey || null, rigId: null,
       level: level || getDeck(card.deckId).level || null, arcCardIndex, roundNum,
       isWildcard: !!isWildcard, isRoundStart: !!isRoundStart, isEncoreRound: !!isEncoreRound,
       isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
@@ -1509,7 +1911,7 @@
         let wcPicked = drawOrderedCardsFromPool(effectiveWildcards, 1, usedIds)[0]
           || drawOrderedCardsFromPool(effectiveWildcards, 1, new Set())[0];
         if (wcPicked) {
-          usedIds.add(wcPicked.id);
+          if (wcPicked.id) usedIds.add(wcPicked.id);
           seg.push(createCardQueueEntry(wcPicked, level, cardCounter, true, r, false, false));
         }
       }
@@ -1578,7 +1980,7 @@
       const pool = useWildcard ? activeWildcards : level3DeckIds;
       const picked = drawOrderedCardsFromPool(pool, 1, usedIds)[0] || drawOrderedCardsFromPool(pool, 1, new Set())[0];
       if (picked) {
-        usedIds.add(picked.id);
+        if (picked.id) usedIds.add(picked.id);
         newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, useWildcard, null));
       }
     }
@@ -1605,7 +2007,7 @@
     for (let i = 0; i < lap; i++) {
       const picked = drawOrderedCardsFromPool(partyPool, 1, usedIds)[0] || drawOrderedCardsFromPool(partyPool, 1, new Set())[0];
       if (picked) {
-        usedIds.add(picked.id);
+        if (picked.id) usedIds.add(picked.id);
         newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, true, null, i === 0, true));
       }
     }
@@ -1630,7 +2032,8 @@
         levelRounds: { 1: rpl, 2: rpl, 3: rpl }, afterHours: false,
         currentLevel: 1, turnCursor: 0,
         queue: buildClassicArcQueue(state.arcPace, rpl),
-        cursor: 0, mindScores: {}
+        cursor: 0, mindScores: {},
+        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       saveState();
     } else {
@@ -1641,7 +2044,11 @@
       mode: "arc", deckId: null, levelId: null, deckIds: null,
       turnCursor: typeof state.guidedSession.turnCursor === "number" ? state.guidedSession.turnCursor : 0,
       queue: state.guidedSession.queue, cursor: state.guidedSession.cursor,
-      mindScores: state.guidedSession.mindScores || {}
+      mindScores: state.guidedSession.mindScores || {},
+      rigDealtIds: Array.isArray(state.guidedSession.rigDealtIds) ? state.guidedSession.rigDealtIds : [],
+      lastRigCardTurn: typeof state.guidedSession.lastRigCardTurn === "number" ? state.guidedSession.lastRigCardTurn : -999,
+      dealtCardCount: typeof state.guidedSession.dealtCardCount === "number" ? state.guidedSession.dealtCardCount : 0,
+      rigJitter: typeof state.guidedSession.rigJitter === "number" ? state.guidedSession.rigJitter : 0
     };
     pendingDealAnim = "next";
     showView("play");
@@ -1657,8 +2064,11 @@
     if (unseen.length === 0) {
       session = {
         mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
-        queue: efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, deck.level || null, idx + 1, false, null)),
-        cursor: allCards.length, mindScores: {}
+        queue: deckId === "d08"
+          ? allCards.map((_, idx) => createCardQueueEntry(makeTodSlotCard(), null, idx + 1, false, null))
+          : efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, deck.level || null, idx + 1, false, null)),
+        cursor: allCards.length, mindScores: {},
+        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
       showView("play");
@@ -1672,14 +2082,28 @@
       deckId,
       level: deck.level || null
     };
-    const cardEntries = shuffleArray(unseen).map((c, idx) =>
-      createCardQueueEntry(c, deck.level || null, idx + 1, false, null, false)
-    );
+
+    let cardEntries;
+    if (deckId === "d08") {
+      cardEntries = unseen.map((_, idx) =>
+        createCardQueueEntry(makeTodSlotCard(), null, idx + 1, false, null, false)
+      );
+    } else {
+      const reservedRigs = getReservedRigCardIds(null);
+      const regularUnseen = unseen.filter(c => !reservedRigs.has(c.id));
+      const reservedUnseen = unseen.filter(c => reservedRigs.has(c.id));
+      // Hold rigged cards toward the back of the random pool so they fire via spaced host injection
+      const ordered = [...shuffleArray(regularUnseen), ...shuffleArray(reservedUnseen)];
+      cardEntries = ordered.map((c, idx) =>
+        createCardQueueEntry(c, deck.level || null, idx + 1, false, null, false)
+      );
+    }
 
     session = {
       mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, mindScores: {}
+      cursor: 0, mindScores: {},
+      rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
     showView("play");
@@ -1693,12 +2117,16 @@
     const allWrappedLists = [];
     let unseenCount = 0;
 
+    const reservedRigs = getReservedRigCardIds(null);
+    const reservedBack = [];
     decks.forEach(d => {
       const all = getDeckCards(d.id);
       const seen = getSeenSet(d.id);
       const unseen = all.filter(c => !seen.has(c.id));
       unseenCount += unseen.length;
-      if (unseen.length > 0) unseenLists.push(shuffleArray(unseen));
+      const regularUnseen = unseen.filter(c => !reservedRigs.has(c.id));
+      unseen.filter(c => reservedRigs.has(c.id)).forEach(c => reservedBack.push(c));
+      if (regularUnseen.length > 0) unseenLists.push(shuffleArray(regularUnseen));
       allWrappedLists.push(efraimidisSpirakisOrder(all));
     });
 
@@ -1707,7 +2135,8 @@
       session = {
         mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
         queue: wrapped.map((c, idx) => createCardQueueEntry(c, level, idx + 1, false, null)),
-        cursor: wrapped.length, mindScores: {}
+        cursor: wrapped.length, mindScores: {},
+        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
       showView("play");
@@ -1715,7 +2144,7 @@
       return;
     }
 
-    const interleaved = interleaveCardLists(unseenLists);
+    const interleaved = [...interleaveCardLists(unseenLists), ...shuffleArray(reservedBack)];
     const introItem = { kind: "intro", introType: "level", level, deckIds };
     const cardEntries = interleaved.map((c, idx) =>
       createCardQueueEntry(c, level, idx + 1, false, null, false)
@@ -1724,7 +2153,8 @@
     session = {
       mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, mindScores: {}
+      cursor: 0, mindScores: {},
+      rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
     showView("play");
@@ -1737,6 +2167,11 @@
       state.guidedSession.cursor = session.cursor;
       state.guidedSession.turnCursor = typeof session.turnCursor === "number" ? session.turnCursor : 0;
       state.guidedSession.mindScores = session.mindScores;
+      ensureSessionRigState(session);
+      state.guidedSession.rigDealtIds = session.rigDealtIds;
+      state.guidedSession.lastRigCardTurn = session.lastRigCardTurn;
+      state.guidedSession.dealtCardCount = session.dealtCardCount;
+      state.guidedSession.rigJitter = session.rigJitter;
       const cur = getCurrentQueueItem();
       if (cur && cur.level) state.guidedSession.currentLevel = cur.level;
       saveState();
@@ -1749,26 +2184,82 @@
   }
 
   function dealCardEntryIfNeeded(entry, forceNewSpeaker = false) {
-    const found = findCardById(entry.cardId);
-    const card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", truth: "", dare: "" };
+    ensureSessionRigState(session);
+
+    // Independent Truth or Dare chooser: assign speaker only, defer card draw & name resolution until Truth/Dare is tapped
+    if (entry.deckId === "d08" && !entry.todChoice) {
+      if (!entry.speaker || forceNewSpeaker) {
+        entry.speaker = drawSpeakerForCard(entry);
+        syncGuidedSession();
+        saveState();
+      }
+      return;
+    }
 
     if (!entry.dealt || forceNewSpeaker) {
+      const wasDealt = !!entry.dealt;
       entry.speaker = drawSpeakerForCard(entry);
 
-      entry.isAdult = !!card.adult;
-      if (entry.deckId === "d08") {
-        const tRes = resolvePromptForCard(card.truth, entry.speaker);
-        const dRes = resolvePromptForCard(card.dare, entry.speaker);
-        entry.resolvedTruthHtml = tRes.html;
-        entry.resolvedTruthPlain = tRes.plain;
-        entry.resolvedDareHtml = dRes.html;
-        entry.resolvedDarePlain = dRes.plain;
-      } else {
-        const res = resolvePromptForCard(card.text, entry.speaker);
-        entry.resolvedHtml = res.html;
-        entry.resolvedPlain = res.plain;
-        entry.targetName = res.target;
+      // On fresh deal, check if a spaced Host Rigged card should inject here
+      let rigMatch = null;
+      if (!wasDealt && entry.deckId !== "d08") {
+        rigMatch = findEligibleRiggedCard(entry, null);
+        if (!rigMatch && shouldMorphWildcardToTodForRig(entry)) {
+          entry.deckId = "d08";
+          entry.cardId = null;
+          entry.todChoice = null;
+          entry.source = "BASE";
+          entry.digKey = null;
+          syncGuidedSession();
+          saveState();
+          return;
+        }
       }
+
+      let card;
+      let rigOverride = {};
+      if (rigMatch) {
+        const displacedId = entry.cardId;
+        const displacedDeckId = entry.deckId;
+        if (session && Array.isArray(session.queue)) {
+          const dupIdx = session.queue.findIndex((q, idx) => idx > session.cursor && q && q.kind === "card" && !q.dealt && q.cardId === rigMatch.card.id);
+          if (dupIdx !== -1) {
+            if (displacedId && displacedId !== rigMatch.card.id) {
+              const dispFound = findCardById(displacedId);
+              if (dispFound) {
+                session.queue[dupIdx].cardId = dispFound.card.id;
+                session.queue[dupIdx].deckId = dispFound.deck.id;
+                session.queue[dupIdx].source = dispFound.card.source || "BASE";
+                session.queue[dupIdx].isAdult = !!dispFound.card.adult;
+              }
+            } else {
+              session.queue.splice(dupIdx, 1);
+            }
+          } else if (session.mode === "standalone" && displacedId && displacedId !== rigMatch.card.id && !getSeenSet(displacedDeckId).has(displacedId)) {
+            const dispFound = findCardById(displacedId);
+            if (dispFound) {
+              session.queue.push(createCardQueueEntry(dispFound.card, dispFound.deck.level || null, null, false, null, false));
+              renumberArcCardIndices(session.queue);
+            }
+          }
+        }
+        card = rigMatch.card;
+        entry.cardId = card.id;
+        entry.deckId = card.deckId;
+        entry.source = card.source || "BASE";
+        entry.digKey = card.digKey || null;
+        entry.rigId = rigMatch.rig.id;
+        rigOverride = buildRigOverride(rigMatch.rig, entry.speaker);
+      } else {
+        const found = entry.cardId ? findCardById(entry.cardId) : null;
+        card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", adult: false };
+      }
+
+      entry.isAdult = !!card.adult;
+      const res = resolvePromptForCard(card.text || "", entry.speaker, rigOverride);
+      entry.resolvedHtml = res.html;
+      entry.resolvedPlain = res.plain;
+      entry.targetName = res.target;
 
       if (entry.deckId === "d09" && (!entry.mindState || forceNewSpeaker)) {
         entry.mindState = {
@@ -1783,13 +2274,48 @@
         entry.voteState = { counts, total: 0, revealed: false, votersDone: [] };
       }
 
-      if (!entry.dealt) {
-        markSeen(entry.deckId, entry.cardId);
+      if (!wasDealt) {
+        if (entry.cardId) markSeen(entry.deckId, entry.cardId);
         entry.dealt = true;
+        if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
+        if (rigMatch) recordRigFired(rigMatch.rig.id);
       }
       syncGuidedSession();
       saveState();
     }
+  }
+
+  function lockInTodChoice(choice) {
+    const item = getCurrentQueueItem();
+    if (!item || item.deckId !== "d08" || item.todChoice) return;
+    ensureSessionRigState(session);
+    if (!item.speaker) item.speaker = drawSpeakerForCard(item);
+
+    const { card, rig } = drawTodCardForChoice(choice, item);
+    const rigOverride = rig ? buildRigOverride(rig, item.speaker) : {};
+    const res = resolvePromptForCard(card.text || "", item.speaker, rigOverride);
+
+    item.cardId = card.id;
+    item.source = card.source || "BASE";
+    item.isAdult = !!card.adult;
+    item.digKey = card.digKey || null;
+    item.rigId = rig ? rig.id : null;
+    item.todChoice = choice;
+    item.resolvedHtml = res.html;
+    item.resolvedPlain = res.plain;
+    item.targetName = res.target;
+
+    if (!item.dealt) {
+      if (item.cardId) markSeen("d08", item.cardId);
+      item.dealt = true;
+      if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
+      if (rig) recordRigFired(rig.id);
+    }
+
+    pendingDealAnim = "next";
+    syncGuidedSession();
+    saveState();
+    renderCardStage(item);
   }
 
 
@@ -1860,9 +2386,9 @@
 
     if (item.deckId === "d08" && !item.todChoice) {
       const todBadge = $("todDeckBadge");
-      if (todBadge) todBadge.textContent = item.isAdult ? "TRUTH OR DARE \u2022 18+" : "TRUTH OR DARE";
+      if (todBadge) todBadge.textContent = state.todAdultEnabled ? "TRUTH OR DARE \u2022 18+ ON" : "TRUTH OR DARE";
       const todFootLeft = $("todFootLeft");
-      if (todFootLeft) todFootLeft.textContent = item.isAdult ? "AFTER DARK \u2022 CONSENTING ADULTS" : "NO CHICKENING OUT";
+      if (todFootLeft) todFootLeft.textContent = state.todAdultEnabled ? "AFTER DARK \u2022 18+ MIXED IN" : "NO CHICKENING OUT";
       $("todFootRight").textContent = item.arcCardIndex ? `CARD ${item.arcCardIndex}` : `CARD ${session.cursor + 1}`;
       setStage("tod");
       return;
@@ -2236,7 +2762,9 @@
     badge.classList.toggle("wildcard-badge", !!entry.isWildcard || !!entry.isAdult);
 
     const isStarred = state.starredIds.includes(entry.cardId);
-    $("cardStarBtn").innerHTML = isStarred ? "&#9733;" : "&#9734;";
+    $("cardStarBtn").innerHTML = isStarred
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.49l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.6z"></path></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.49l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.6z"></path></svg>';
     $("cardStarBtn").classList.toggle("starred", isStarred);
 
     const showSrc = entry.source && entry.source !== "BASE";
@@ -2246,7 +2774,8 @@
     if (entry.deckId === "d08") {
       setVis("cardSubTag", true);
       $("cardSubTag").textContent = entry.todChoice === "dare" ? "LOCKED IN: DARE" : "LOCKED IN: TRUTH";
-      $("cardPromptText").innerHTML = entry.todChoice === "dare" ? entry.resolvedDareHtml : entry.resolvedTruthHtml;
+      const legacyHtml = entry.todChoice === "dare" ? entry.resolvedDareHtml : entry.resolvedTruthHtml;
+      $("cardPromptText").innerHTML = entry.resolvedHtml || legacyHtml || "";
     } else {
       setVis("cardSubTag", false);
       $("cardPromptText").innerHTML = entry.resolvedHtml;
@@ -2534,7 +3063,7 @@
             <button type="button" class="seat-sit-btn" data-toggle-sit="${esc(p)}">${isOut ? "Rejoin" : "Sit out"}</button>
             <button type="button" class="seat-ctrl-btn" data-move-up="${idx}" aria-label="Move ${esc(p)} up" ${idx === 0 ? "disabled" : ""}>&uarr;</button>
             <button type="button" class="seat-ctrl-btn" data-move-down="${idx}" aria-label="Move ${esc(p)} down" ${idx === state.players.length - 1 ? "disabled" : ""}>&darr;</button>
-            <button type="button" class="seat-ctrl-btn remove" data-remove-player="${idx}" aria-label="Remove ${esc(p)}">&times;</button>
+            <button type="button" class="seat-ctrl-btn remove" data-remove-player="${idx}" aria-label="Remove ${esc(p)}"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="3" x2="11" y2="11"></line><line x1="11" y1="3" x2="3" y2="11"></line></svg></button>
           </div>
         </div>
       `;
@@ -2582,7 +3111,7 @@
       const badge3p = d.id === "d11" ? `<span class="badge-3plus">3+</span>` : "";
       let rowHtml = `<button type="button" class="wc-row${isOn ? " on" : ""}" data-wc-id="${d.id}" role="switch" aria-checked="${isOn}"><span class="wc-info"><span class="wc-name">${esc(d.title)}${badge3p}</span><span class="wc-sub">${esc(sub)}</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
       if (d.id === "d08" && isOn) {
-        rowHtml += `<button type="button" class="wc-row wc-subrow${draftTodAdult ? " on" : ""}" data-wc-tod-adult="1" role="switch" aria-checked="${draftTodAdult}"><span class="wc-info"><span class="wc-name">After Dark <span class="badge-3plus">18+</span></span><span class="wc-sub">Mix in ${adultCount} bolder adult Truth or Dare cards</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
+        rowHtml += `<button type="button" class="wc-row wc-subrow${draftTodAdult ? " on" : ""}" data-wc-tod-adult="1" role="switch" aria-checked="${draftTodAdult}"><span class="wc-info"><span class="wc-name">After Dark <span class="badge-3plus">18+</span></span><span class="wc-sub">Mix in ${adultCount} bolder adult Truth &amp; Dare prompts</span></span><span class="wc-switch" aria-hidden="true"></span></button>`;
       }
       return rowHtml;
     }).join("");
@@ -2623,17 +3152,60 @@
     $("customDeckSelect").innerHTML = `<optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>${edGroup}`;
   }
 
+  let activeCustomInputId = "customPromptInput";
+
   function syncCustomCardFields() {
     const deckId = $("customDeckSelect").value;
     const deck = getDeck(deckId);
     const isTod = deckId === "d08";
     setVis("customPromptInput", !isTod);
     setVis("customTodWrap", isTod);
-    if (!isTod && $("customPromptInput")) {
-      $("customPromptInput").placeholder = (deck && deck.customPlaceholder)
-        ? deck.customPlaceholder
-        : "Write a prompt (use [Friend], [Friend A], [Friend B])...";
+    setVis("tokenBlankBtn", deckId === "d10");
+    setVis("tokenLocksInBtn", deckId === "d09");
+    if (isTod) {
+      if (activeCustomInputId !== "customTruthInput" && activeCustomInputId !== "customDareInput") {
+        activeCustomInputId = "customTruthInput";
+      }
+    } else {
+      activeCustomInputId = "customPromptInput";
+      if ($("customPromptInput")) {
+        let ph = "Write a prompt or tap a tag above...";
+        if (deck && deck.customPlaceholder) ph = deck.customPlaceholder;
+        else if (deckId === "d09") ph = "e.g. [Friend] locks in their go-to comfort meal...";
+        else if (deckId === "d10") ph = "e.g. The fastest way to win me over is ______.";
+        $("customPromptInput").placeholder = ph;
+      }
     }
+  }
+
+  function insertCustomPromptToken(rawToken) {
+    const isTod = $("customDeckSelect").value === "d08";
+    const fallbackId = isTod ? "customTruthInput" : "customPromptInput";
+    const targetId = isTod
+      ? (activeCustomInputId === "customDareInput" ? "customDareInput" : "customTruthInput")
+      : fallbackId;
+    const el = $(targetId);
+    if (!el) return;
+
+    const val = el.value || "";
+    const start = typeof el.selectionStart === "number" ? el.selectionStart : val.length;
+    const end = typeof el.selectionEnd === "number" ? el.selectionEnd : val.length;
+    const before = val.slice(0, start);
+    const after = val.slice(end);
+
+    let token = String(rawToken || "");
+    if (token === "[Friend] locks in" && /\[Friend\]\s*$/i.test(before)) {
+      token = "locks in";
+    }
+
+    const needLeadingSpace = before.length > 0 && !/[\s(\["'“‘]$/.test(before);
+    const needTrailingSpace = after.length === 0 || !/^[\s.,!?;:)'"”’]/.test(after);
+    const inserted = (needLeadingSpace ? " " : "") + token + (needTrailingSpace ? " " : "");
+
+    el.value = before + inserted + after;
+    const nextCaret = before.length + inserted.length;
+    el.focus();
+    try { el.setSelectionRange(nextCaret, nextCaret); } catch (_) {}
   }
 
   function renderGeminiKeyStatus() {
@@ -2648,7 +3220,7 @@
   function renderStarredList() {
     const validStarred = state.starredIds.filter(cid => !!findCardById(cid));
     if (validStarred.length !== state.starredIds.length) { state.starredIds = validStarred; saveState(); }
-    $("starredCountHeader").innerHTML = `STARRED CARDS (&#9733; ${state.starredIds.length})`;
+    $("starredCountHeader").innerHTML = `STARRED CARDS (<svg class="eyebrow-star" width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.6l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.49l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.6z"></path></svg>${state.starredIds.length})`;
     $("toggleStarredViewerBtn").textContent = starredExpanded ? "Hide" : "View";
     setVis("starredCardsListMount", starredExpanded);
     if (!starredExpanded) return;
@@ -2661,8 +3233,9 @@
     mount.innerHTML = state.starredIds.map(cid => {
       const found = findCardById(cid);
       if (!found) return "";
-      const preview = found.card.deckId === "d08" ? `Truth: ${found.card.truth} / Dare: ${found.card.dare}` : found.card.text;
-      return `<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(found.deck.title)}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.36;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-unstar="${esc(cid)}">Unstar</button></div>`;
+      const todTag = found.card.deckId === "d08" && found.card.todType ? ` • ${found.card.todType.toUpperCase()}` : "";
+      const preview = found.card.text || "";
+      return `<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:var(--accent);">${esc(found.deck.title)}${todTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.36;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-unstar="${esc(cid)}">Unstar</button></div>`;
     }).join("");
 
     mount.querySelectorAll("[data-unstar]").forEach(btn => {
@@ -2735,11 +3308,20 @@
     const rows = [];
     decksToShow.forEach(d => {
       (activeStore[d.id] || []).forEach((item, idx) => {
-        const preview = d.id === "d08" && item && typeof item === "object"
-          ? `Truth: ${item.truth} | Dare: ${item.dare}`
-          : (item && typeof item === "object" ? item.text : String(item));
+        let preview = "";
+        let typeTag = "";
+        if (d.id === "d08" && item && typeof item === "object") {
+          if (item.todType === "truth" || item.todType === "dare") {
+            typeTag = ` &bull; ${item.todType.toUpperCase()}`;
+            preview = item.text || "";
+          } else {
+            preview = `Truth: ${item.truth || ""} | Dare: ${item.dare || ""}`;
+          }
+        } else {
+          preview = item && typeof item === "object" ? item.text : String(item);
+        }
         const adultTag = (item && item.adult) ? " &bull; 18+" : "";
-        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:${labelColor};">${esc(d.title)} &bull; ${sourceLabel}${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="${bucketKey}:${d.id}:${idx}">Delete</button></div>`);
+        rows.push(`<div class="saved-item-row"><div style="min-width:0;flex:1;"><div class="micro" style="color:${labelColor};">${esc(d.title)}${typeTag} &bull; ${sourceLabel}${adultTag}</div><div style="font-size:0.8rem;color:var(--ink-primary);margin-top:2px;line-height:1.35;">${esc(preview)}</div></div><button type="button" class="btn-inline-reset" data-del-saved="${bucketKey}:${d.id}:${idx}">Delete</button></div>`);
       });
     });
 
@@ -2757,13 +3339,158 @@
         const store = bucket === "ai" ? state.generatedCards : state.customCards;
         if (Array.isArray(store[did])) {
           store[did].splice(Number(idxStr), 1);
+          pruneFocusPairsAndMemory();
           saveState();
           renderCustomCardsList();
+          if (hostUnlocked) renderHostFocusPanel();
           renderHome();
           toast("Card deleted");
         }
       });
     });
+  }
+
+  function getCardPlaceholderType(card) {
+    const txt = String((card && card.text) || "");
+    const hasSingle = /\[Friend\]/i.test(txt);
+    const hasPair = /\[Friend A\]/i.test(txt) || /\[Friend B\]/i.test(txt);
+    if (hasSingle) return "single";
+    if (hasPair) return "pair";
+    return "universal";
+  }
+
+  function formatRigOptionLabel(card) {
+    const prefixes = [];
+    if (card.deckId === "d08" && card.todType) prefixes.push(card.todType === "dare" ? "[D]" : "[T]");
+    if (card.adult) prefixes.push("[18+]");
+    if (card.source && card.source !== "BASE") prefixes.push(card.source === "CUSTOM" ? "[CUSTOM]" : "[AI]");
+    const pre = prefixes.length > 0 ? `${prefixes.join(" ")} ` : "";
+    const txt = String(card.text || "").replace(/\s+/g, " ").trim();
+    const shortTxt = txt.length > 68 ? `${txt.slice(0, 65)}...` : txt;
+    return `${pre}${shortTxt}`;
+  }
+
+  function getFilteredRigCards(deckId) {
+    const cards = getDeckCards(deckId, true);
+    const q = (hostRigSearch || "").trim().toLowerCase();
+    return cards.filter(c => {
+      if (deckId === "d08") {
+        if (hostRigTodFilter === "truth" && c.todType !== "truth") return false;
+        if (hostRigTodFilter === "dare" && c.todType !== "dare") return false;
+        if (hostRigTodFilter === "adult" && !c.adult) return false;
+        if (hostRigTodFilter === "custom" && c.source === "BASE") return false;
+      } else if (hostRigTodFilter === "custom" && c.source === "BASE") {
+        return false;
+      }
+      if (q) {
+        const hay = `${c.text || ""} ${c.todType || ""} ${c.source || ""} ${c.adult ? "18+ adult" : ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function getSelectedHostRigPair() {
+    if (!state.focusPairs || state.focusPairs.length === 0) return null;
+    const match = state.focusPairs.find(([a, b]) => canonicalPairKey(a, b) === hostRigPairKey);
+    if (match) return match;
+    hostRigPairKey = canonicalPairKey(state.focusPairs[0][0], state.focusPairs[0][1]);
+    return state.focusPairs[0];
+  }
+
+  function buildRigTargetSummary(rig, card) {
+    const [a, b] = rig.pair;
+    const phType = getCardPlaceholderType(card);
+    if (rig.recipient === "pair_both") {
+      return `Table \u2192 ${a} & ${b}`;
+    }
+    if (rig.recipient === "either") {
+      return phType === "single" ? `Either (${a} \u2194 ${b})` : `${a} or ${b}'s turn`;
+    }
+    const partner = rig.recipient === a ? b : a;
+    if (phType === "single") return `${rig.recipient} \u2192 ${partner}`;
+    if (phType === "pair") return `${rig.recipient}'s turn (incl. ${partner})`;
+    return `${rig.recipient}'s turn`;
+  }
+
+  function syncHostRigCardSelectionUI() {
+    const cardSel = $("rigCardSelect");
+    const previewEl = $("rigCardPreview");
+    const recipRow = $("rigRecipientRow");
+    const recipHint = $("rigRecipientHint");
+    const addBtn = $("addRigCardBtn");
+    const pair = getSelectedHostRigPair();
+    if (!cardSel || !pair) return;
+
+    const filtered = getFilteredRigCards(hostRigDeckId);
+    if (filtered.length === 0) {
+      cardSel.innerHTML = `<option value="">No matching cards</option>`;
+      hostRigCardId = "";
+      if (previewEl) previewEl.textContent = "Try clearing the search or filter above.";
+      if (addBtn) addBtn.disabled = true;
+      if (recipHint) recipHint.textContent = "";
+      return;
+    }
+
+    cardSel.innerHTML = filtered.map(c => `<option value="${esc(c.id)}">${esc(formatRigOptionLabel(c))}</option>`).join("");
+    if (!filtered.some(c => c.id === hostRigCardId)) {
+      hostRigCardId = filtered[0].id;
+    }
+    cardSel.value = hostRigCardId;
+    if (addBtn) addBtn.disabled = false;
+
+    const selectedCard = filtered.find(c => c.id === hostRigCardId) || filtered[0];
+    if (previewEl) {
+      const badges = [];
+      if (selectedCard.deckId === "d08" && selectedCard.todType) badges.push(selectedCard.todType.toUpperCase());
+      if (selectedCard.adult) badges.push("18+");
+      if (selectedCard.source && selectedCard.source !== "BASE") badges.push(selectedCard.source);
+      const head = badges.length > 0 ? `<div class="micro" style="color:var(--accent);margin-bottom:3px;">${esc(badges.join(" \u2022 "))}</div>` : "";
+      previewEl.innerHTML = `${head}<div>${esc(selectedCard.text)}</div>`;
+    }
+
+    const [pA, pB] = pair;
+    const phType = getCardPlaceholderType(selectedCard);
+    const firstOptVal = phType === "pair" ? "pair_both" : "either";
+    const firstOptTitle = phType === "pair" ? "About Pair" : "Either";
+    const firstOptSub = phType === "pair" ? "Other asks" : `${pA} / ${pB}`;
+
+    const validRecips = [firstOptVal, pA, pB];
+    if (!validRecips.includes(hostRigRecipient)) hostRigRecipient = firstOptVal;
+
+    if (recipRow) {
+      recipRow.innerHTML = `
+        <button type="button" class="seg-btn${hostRigRecipient === firstOptVal ? " active" : ""}" data-rig-recip="${esc(firstOptVal)}"><span>${esc(firstOptTitle)}</span><small>${esc(firstOptSub)}</small></button>
+        <button type="button" class="seg-btn${hostRigRecipient === pA ? " active" : ""}" data-rig-recip="${esc(pA)}"><span>${esc(pA)}</span><small>${phType === "single" ? `\u2192 ${esc(pB)}` : "Gets card"}</small></button>
+        <button type="button" class="seg-btn${hostRigRecipient === pB ? " active" : ""}" data-rig-recip="${esc(pB)}"><span>${esc(pB)}</span><small>${phType === "single" ? `\u2192 ${esc(pA)}` : "Gets card"}</small></button>
+      `;
+      recipRow.querySelectorAll("[data-rig-recip]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          hostRigRecipient = btn.getAttribute("data-rig-recip");
+          syncHostRigCardSelectionUI();
+        });
+      });
+    }
+
+    if (recipHint) {
+      const todNote = selectedCard.deckId === "d08"
+        ? ` when they pick ${selectedCard.todType === "dare" ? "Dare" : "Truth"}`
+        : "";
+      if (hostRigRecipient === "pair_both") {
+        recipHint.textContent = `Dealt to another player at the table${todNote} \u2022 locks [Friend A]/[Friend B] to ${pA} & ${pB}.`;
+      } else if (hostRigRecipient === "either") {
+        recipHint.textContent = phType === "single"
+          ? `Dealt on ${pA} or ${pB}'s turn${todNote} \u2022 locks [Friend] 100% to their partner.`
+          : `Dealt on whichever of ${pA} or ${pB} comes up first${todNote}.`;
+      } else {
+        const partner = hostRigRecipient === pA ? pB : pA;
+        recipHint.textContent = phType === "single"
+          ? `Dealt specifically on ${hostRigRecipient}'s turn${todNote} \u2022 locks [Friend] 100% to ${partner}.`
+          : (phType === "pair"
+            ? `Dealt on ${hostRigRecipient}'s turn${todNote} \u2022 includes ${partner} in [Friend A]/[Friend B].`
+            : `Dealt specifically on ${hostRigRecipient}'s turn${todNote}.`);
+      }
+    }
   }
 
   function renderHostFocusPanel() {
@@ -2779,10 +3506,97 @@
       return;
     }
 
+    const closeIcon12 = `<svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="3" x2="11" y2="11"></line><line x1="11" y1="3" x2="3" y2="11"></line></svg>`;
     const opts = `<option value="">Select friend</option>` + state.players.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     const pairsHtml = state.focusPairs.length === 0
       ? `<div style="font-size:0.78rem;color:var(--ink-muted);">No focus pairs configured.</div>`
-      : state.focusPairs.map(([a, b], idx) => `<div class="pair-pill"><span>${esc(a)} &harr; ${esc(b)}</span><button type="button" data-del-pair="${idx}" style="color:var(--ink-muted);font-size:1.15rem;padding:0 4px;" aria-label="Remove pair">&times;</button></div>`).join("");
+      : state.focusPairs.map(([a, b], idx) => `<div class="pair-pill"><span>${esc(a)} &harr; ${esc(b)}</span><button type="button" data-del-pair="${idx}" style="color:var(--ink-muted);display:inline-flex;align-items:center;justify-content:center;padding:4px;line-height:0;" aria-label="Remove pair">${closeIcon12}</button></div>`).join("");
+
+    let rigSectionHtml = "";
+    if (state.focusPairs.length > 0) {
+      const selectedPair = getSelectedHostRigPair();
+      const classicOpts = DECKS.filter(d => d.kind === "classic").map(d => `<option value="${d.id}">${esc(d.title)} (Level ${d.level})</option>`).join("");
+      const partyOpts = getOrderedPartyDecks().map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
+      const editionOpts = getEditionDecks().map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
+      const edGroup = editionOpts ? `<optgroup label="Editions">${editionOpts}</optgroup>` : "";
+      const deckSelectHtml = `<optgroup label="Party Modes">${partyOpts}</optgroup><optgroup label="Classic">${classicOpts}</optgroup>${edGroup}`;
+
+      const pairPickerHtml = state.focusPairs.length > 1
+        ? `<select id="rigPairSelect" class="field-input">${state.focusPairs.map(([a, b]) => {
+            const pk = canonicalPairKey(a, b);
+            return `<option value="${esc(pk)}"${pk === hostRigPairKey ? " selected" : ""}>${esc(a)} \u2194 ${esc(b)}</option>`;
+          }).join("")}</select>`
+        : "";
+
+      const isTodDeck = hostRigDeckId === "d08";
+      const filterPillsHtml = isTodDeck
+        ? `<div class="rig-filter-pills">
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "all" ? " active" : ""}" data-rig-filter="all">All</button>
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "truth" ? " active" : ""}" data-rig-filter="truth">Truth</button>
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "dare" ? " active" : ""}" data-rig-filter="dare">Dare</button>
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "adult" ? " active" : ""}" data-rig-filter="adult">18+</button>
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "custom" ? " active" : ""}" data-rig-filter="custom">Custom/AI</button>
+          </div>`
+        : `<div class="rig-filter-pills">
+            <button type="button" class="rig-filter-pill${hostRigTodFilter !== "custom" ? " active" : ""}" data-rig-filter="all">All Cards</button>
+            <button type="button" class="rig-filter-pill${hostRigTodFilter === "custom" ? " active" : ""}" data-rig-filter="custom">Custom/AI Only</button>
+          </div>`;
+
+      const dealtSet = new Set(session && Array.isArray(session.rigDealtIds) ? session.rigDealtIds : []);
+      const riggedListHtml = state.riggedCards.length === 0
+        ? `<div style="font-size:0.75rem;color:var(--ink-muted);">No cards rigged yet. Pick any card above to stealth-queue it for ${esc(selectedPair[0])} &amp; ${esc(selectedPair[1])}.</div>`
+        : state.riggedCards.map((rig, idx) => {
+            const found = findCardById(rig.cardId);
+            if (!found) return "";
+            const isDealt = dealtSet.has(rig.id);
+            const deckTag = `${found.deck.title.toUpperCase()}${found.card.todType ? ` \u2022 ${found.card.todType.toUpperCase()}` : ""}${found.card.adult ? " \u2022 18+" : ""}`;
+            const targetSummary = buildRigTargetSummary(rig, found.card);
+            return `
+              <div class="rig-item-row${isDealt ? " dealt" : ""}">
+                <div style="min-width:0;flex:1;">
+                  <div class="rig-item-meta">
+                    <span class="micro" style="color:var(--accent);">${esc(deckTag)}</span>
+                    <span class="rig-target-tag">${esc(targetSummary)}</span>
+                    ${isDealt ? `<span class="rig-dealt-tag">DEALT</span>` : ""}
+                  </div>
+                  <div class="rig-item-text">${esc(found.card.text || "")}</div>
+                </div>
+                <button type="button" data-del-rig="${idx}" style="color:var(--ink-muted);display:inline-flex;align-items:center;justify-content:center;padding:4px;line-height:0;flex-shrink:0;" aria-label="Remove rigged card">${closeIcon12}</button>
+              </div>
+            `;
+          }).join("");
+
+      rigSectionHtml = `
+        <div class="host-subdivider"></div>
+        <div class="host-rig-block">
+          <div class="host-rig-head">
+            <div class="micro" style="color:var(--accent);">RIG SPECIFIC CARDS (${state.riggedCards.length})</div>
+            ${state.riggedCards.length > 0 ? `<button id="clearRigCardsBtn" type="button" class="btn-inline-reset">Clear All</button>` : ""}
+          </div>
+          ${pairPickerHtml}
+          <select id="rigDeckSelect" class="field-input">${deckSelectHtml}</select>
+          ${filterPillsHtml}
+          <input id="rigCardSearch" type="text" class="field-input" placeholder="Search cards..." value="${esc(hostRigSearch)}" />
+          <select id="rigCardSelect" class="field-input"></select>
+          <div id="rigCardPreview" class="rig-card-preview"></div>
+          <div>
+            <div class="micro" style="color:var(--ink-muted);margin-bottom:6px;">WHO GETS THIS CARD</div>
+            <div id="rigRecipientRow" class="seg-row"></div>
+          </div>
+          <div id="rigRecipientHint" class="rig-recipient-hint"></div>
+          <button id="addRigCardBtn" type="button" class="btn-primary btn-full" style="padding:10px 14px;font-size:0.74rem;">+ Queue Rigged Card</button>
+          <div style="margin-top:4px;">
+            <div class="micro" style="color:var(--ink-muted);margin-bottom:6px;">SPACING BETWEEN RIGGED CARDS</div>
+            <div class="seg-row">
+              <button type="button" class="seg-btn${state.rigSpacing === 1 ? " active" : ""}" data-rig-spacing="1"><span>Tight</span><small>~1 lap apart</small></button>
+              <button type="button" class="seg-btn${state.rigSpacing === 2 ? " active" : ""}" data-rig-spacing="2"><span>Natural</span><small>~2 laps apart</small></button>
+              <button type="button" class="seg-btn${state.rigSpacing === 3 ? " active" : ""}" data-rig-spacing="3"><span>Stealth</span><small>~3 laps apart</small></button>
+            </div>
+          </div>
+          <div class="rig-queue-list">${riggedListHtml}</div>
+        </div>
+      `;
+    }
 
     mount.innerHTML = `
       <div class="pair-select-row"><select id="focusPairA" class="field-input">${opts}</select><span style="font-weight:900;color:var(--accent);">&harr;</span><select id="focusPairB" class="field-input">${opts}</select></div>
@@ -2796,7 +3610,8 @@
           <button type="button" class="seg-btn${state.focusBias === 0.6 ? " active" : ""}" data-focus-bias="0.6"><span>Strong</span><small>60% / 85% ret</small></button>
         </div>
       </div>
-      <div style="font-size:0.74rem;color:var(--ink-muted);line-height:1.42;">Soft reciprocity pauses unreciprocated repeats, nudges the partner's return turn (+25%), and alternates [Friend A]/[Friend B] slots. Auto-hides when Settings closes.</div>
+      ${rigSectionHtml}
+      <div style="font-size:0.74rem;color:var(--ink-muted);line-height:1.42;">Rigged cards stay hidden from random shuffles, wait for the chosen person's turn with natural lap spacing, and lock [Friend] 100% to their partner. Auto-hides when Settings closes.</div>
     `;
 
     if (state.players.length >= 2) { $("focusPairA").value = state.players[0]; $("focusPairB").value = state.players[1]; }
@@ -2808,6 +3623,7 @@
       const key = canonicalPairKey(a, b);
       if (state.focusPairs.some(([x, y]) => canonicalPairKey(x, y) === key)) { toast("That pair is already active"); return; }
       state.focusPairs.push([a, b]);
+      hostRigPairKey = key;
       saveState();
       renderHostFocusPanel();
       toast(`Focus pair added: ${a} \u2194 ${b}`);
@@ -2829,6 +3645,100 @@
         renderHostFocusPanel();
       });
     });
+
+    if (state.focusPairs.length > 0) {
+      const deckSel = $("rigDeckSelect");
+      if (deckSel) {
+        if (!DECKS.some(d => d.id === hostRigDeckId)) hostRigDeckId = "d08";
+        deckSel.value = hostRigDeckId;
+        deckSel.addEventListener("change", () => {
+          hostRigDeckId = deckSel.value;
+          hostRigTodFilter = "all";
+          hostRigCardId = "";
+          renderHostFocusPanel();
+        });
+      }
+
+      const pairSel = $("rigPairSelect");
+      if (pairSel) {
+        pairSel.addEventListener("change", () => {
+          hostRigPairKey = pairSel.value;
+          hostRigRecipient = "either";
+          syncHostRigCardSelectionUI();
+        });
+      }
+
+      mount.querySelectorAll("[data-rig-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          hostRigTodFilter = btn.getAttribute("data-rig-filter");
+          hostRigCardId = "";
+          renderHostFocusPanel();
+        });
+      });
+
+      const searchEl = $("rigCardSearch");
+      if (searchEl) {
+        searchEl.addEventListener("input", () => {
+          hostRigSearch = searchEl.value || "";
+          syncHostRigCardSelectionUI();
+        });
+      }
+
+      const cardSel = $("rigCardSelect");
+      if (cardSel) {
+        cardSel.addEventListener("change", () => {
+          hostRigCardId = cardSel.value;
+          syncHostRigCardSelectionUI();
+        });
+      }
+
+      on("addRigCardBtn", "click", () => {
+        const pair = getSelectedHostRigPair();
+        if (!pair || !hostRigCardId) { toast("Select a card first"); return; }
+        const found = findCardById(hostRigCardId);
+        if (!found) { toast("Card not found"); return; }
+        const pk = canonicalPairKey(pair[0], pair[1]);
+        const already = state.riggedCards.some(r => r.cardId === found.card.id && r.pairKey === pk);
+        if (already) { toast("That card is already queued for this pair"); return; }
+        state.riggedCards.push({
+          id: `rig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          cardId: found.card.id,
+          deckId: found.deck.id,
+          todType: found.card.todType || null,
+          pair: pair.slice(),
+          pairKey: pk,
+          recipient: hostRigRecipient || "either"
+        });
+        saveState();
+        renderHostFocusPanel();
+        toast("Card queued discreetly for Focus Pair");
+      });
+
+      on("clearRigCardsBtn", "click", () => {
+        state.riggedCards = [];
+        saveState();
+        renderHostFocusPanel();
+        toast("Cleared rigged cards");
+      });
+
+      mount.querySelectorAll("[data-del-rig]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.riggedCards.splice(Number(btn.getAttribute("data-del-rig")), 1);
+          saveState();
+          renderHostFocusPanel();
+        });
+      });
+
+      mount.querySelectorAll("[data-rig-spacing]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.rigSpacing = Number(btn.getAttribute("data-rig-spacing"));
+          saveState();
+          renderHostFocusPanel();
+        });
+      });
+
+      syncHostRigCardSelectionUI();
+    }
   }
 
   function openSettingsModal(focusGemini = false) {
@@ -2854,7 +3764,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.5.3", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.0", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -3026,22 +3936,8 @@
       activateCurrentQueueItem();
     });
 
-    on("todTruthBtn", "click", () => {
-      const item = getCurrentQueueItem();
-      if (!item || item.todChoice) return;
-      item.todChoice = "truth";
-      pendingDealAnim = "next";
-      syncGuidedSession();
-      renderCardStage(item);
-    });
-    on("todDareBtn", "click", () => {
-      const item = getCurrentQueueItem();
-      if (!item || item.todChoice) return;
-      item.todChoice = "dare";
-      pendingDealAnim = "next";
-      syncGuidedSession();
-      renderCardStage(item);
-    });
+    on("todTruthBtn", "click", () => lockInTodChoice("truth"));
+    on("todDareBtn", "click", () => lockInTodChoice("dare"));
 
     on("cardStarBtn", "click", () => {
       const item = getCurrentQueueItem();
@@ -3177,22 +4073,46 @@
 
     on("toggleStarredViewerBtn", "click", () => { starredExpanded = !starredExpanded; renderStarredList(); });
     on("customDeckSelect", "change", syncCustomCardFields);
+    ["customPromptInput", "customTruthInput", "customDareInput"].forEach(id => {
+      on(id, "focus", () => { activeCustomInputId = id; });
+    });
+    const tokenBar = $("customTokenBar");
+    if (tokenBar) {
+      tokenBar.addEventListener("mousedown", e => {
+        if (e.target && e.target.closest("[data-insert-token]")) e.preventDefault();
+      });
+      tokenBar.addEventListener("click", e => {
+        const btn = e.target && e.target.closest("[data-insert-token]");
+        if (!btn) return;
+        insertCustomPromptToken(btn.getAttribute("data-insert-token"));
+      });
+    }
     on("saveCustomCardBtn", "click", () => {
       const deckId = $("customDeckSelect").value;
       if (!Array.isArray(state.customCards[deckId])) state.customCards[deckId] = [];
       let savedAdultHidden = false;
+      let savedLabel = getDeck(deckId).title;
       if (deckId === "d08") {
         const truth = ($("customTruthInput").value || "").trim();
         const dare = ($("customDareInput").value || "").trim();
-        if (!truth || !dare) { toast("Enter both a Truth and a Dare prompt"); return; }
+        if (!truth && !dare) { toast("Enter a Truth, a Dare, or both"); return; }
         const isAdult = !!($("customTodAdultChk") && $("customTodAdultChk").checked);
-        const obj = { id: `${deckId}_cust_${Date.now()}`, truth, dare };
-        if (isAdult) obj.adult = true;
-        state.customCards[deckId].push(obj);
+        const ts = Date.now();
+        if (truth) {
+          const tObj = { id: `${deckId}_cust_${ts}_t`, todType: "truth", text: truth };
+          if (isAdult) tObj.adult = true;
+          state.customCards[deckId].push(tObj);
+        }
+        if (dare) {
+          const dObj = { id: `${deckId}_cust_${ts}_d`, todType: "dare", text: dare };
+          if (isAdult) dObj.adult = true;
+          state.customCards[deckId].push(dObj);
+        }
         $("customTruthInput").value = "";
         $("customDareInput").value = "";
         if ($("customTodAdultChk")) $("customTodAdultChk").checked = false;
         savedAdultHidden = isAdult && !state.todAdultEnabled;
+        savedLabel = truth && dare ? "Truth & Dare" : (truth ? "Truth" : "Dare");
       } else {
         const text = ($("customPromptInput").value || "").trim();
         if (!text) { toast("Write a prompt first"); return; }
@@ -3205,8 +4125,9 @@
         savedCardsDeckFilter = deckId;
       }
       renderCustomCardsList();
+      if (hostUnlocked) renderHostFocusPanel();
       renderHome();
-      toast(savedAdultHidden ? "Saved 18+ card (enable After Dark to play)" : `Saved to ${getDeck(deckId).title}`);
+      toast(savedAdultHidden ? `Saved 18+ ${savedLabel} (enable After Dark to play)` : (deckId === "d08" ? `Saved ${savedLabel} to Truth or Dare` : `Saved to ${savedLabel}`));
     });
 
     on("savedTabCustomBtn", "click", () => { savedCardsTab = "custom"; renderCustomCardsList(); });

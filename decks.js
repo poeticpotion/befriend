@@ -824,7 +824,7 @@
 
   const WILDCARD_MODAL_SUBS = {
     "d07": "Spirited debates, hills to die on & opinions",
-    "d08": "Equal-weight Truth or Dare challenges",
+    "d08": "Independent Truth & Dare pools",
     "d09": "Secret lock-in, live guesses & stakes",
     "d10": "Fast sentence starters with ______ blanks",
     "d11": "Point or cast secret ballots on superlatives",
