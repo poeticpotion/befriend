@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -50,8 +50,9 @@
       <button id="homeRosterBar" type="button" class="roster-bar"></button>
 
       <div class="tab-bar" role="tablist">
-        <button id="tabClassic" type="button" class="tab-btn active" role="tab">Classic</button>
-        <button id="tabParty" type="button" class="tab-btn" role="tab">Party Modes</button>
+        <button id="tabClassic" type="button" class="tab-btn active" role="tab" aria-selected="true">Classic</button>
+        <button id="tabParty" type="button" class="tab-btn" role="tab" aria-selected="false">Party</button>
+        <button id="tabEditions" type="button" class="tab-btn" role="tab" aria-selected="false">Editions</button>
       </div>
 
       <!-- CLASSIC TAB -->
@@ -121,6 +122,11 @@
       <!-- PARTY MODES TAB -->
       <section id="homePartyPane" class="hidden">
         <div id="partyDecksMount" class="deck-grid"></div>
+      </section>
+
+      <!-- EDITIONS TAB -->
+      <section id="homeEditionsPane" class="hidden">
+        <div id="editionsDecksMount" class="deck-grid"></div>
       </section>
     </div>
 
@@ -411,7 +417,7 @@
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.4.10</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.5.0</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>
@@ -450,8 +456,9 @@
 
   <div id="toastEl" hidden class="toast hidden"></div>
 
-  <script src="decks.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="./decks.js" defer></script>
+  <script src="./editions.js" defer></script>
+  <script src="./app.js" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

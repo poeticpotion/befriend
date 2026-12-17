@@ -16,13 +16,22 @@
 
   const {
     LEVEL_INFO,
-    DECKS,
+    DECKS: BASE_DECKS,
     WILDCARD_MODAL_SUBS,
     FINAL_CARDS,
-    DIG_DEEPER_POOL,
-    CARD_DIG_DEEPER = {},
+    DIG_DEEPER_POOL: BASE_DIG_DEEPER_POOL,
+    CARD_DIG_DEEPER: BASE_CARD_DIG_DEEPER = {},
     MIND_STAKES_MISSED
   } = window.BEFRIEND_DECKS;
+
+  const EDITIONS_PACK = window.BEFRIEND_EDITIONS || {};
+  const EDITION_DECKS = Array.isArray(EDITIONS_PACK.DECKS) ? EDITIONS_PACK.DECKS : [];
+  const DECKS = [
+    ...BASE_DECKS.map(d => Object.assign({ category: d.kind, addressing: "friend" }, d)),
+    ...EDITION_DECKS.map(d => Object.assign({ kind: "edition", category: "edition", addressing: "table" }, d))
+  ];
+  const CARD_DIG_DEEPER = Object.assign({}, BASE_CARD_DIG_DEEPER, EDITIONS_PACK.CARD_DIG_DEEPER || {});
+  const DIG_DEEPER_POOL = Object.assign({}, BASE_DIG_DEEPER_POOL, EDITIONS_PACK.DIG_DEEPER_POOL || {});
 
   // =====================================================================
   // 2. ROUND PACING MATH, STATE SCHEMA & V2.3 -> V2.4 MIGRATION
@@ -190,7 +199,7 @@
         }
       });
       if (!Array.isArray(state.usedDigIds)) state.usedDigIds = [];
-      if (state.homeTab !== "classic" && state.homeTab !== "party") state.homeTab = "classic";
+      if (state.homeTab !== "classic" && state.homeTab !== "party" && state.homeTab !== "editions") state.homeTab = "classic";
       if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
       state.duoTableVoteManualAllow = !!state.duoTableVoteManualAllow;
 
@@ -354,6 +363,10 @@
     const tod = party.filter(d => d.id === "d08");
     const rest = party.filter(d => d.id !== "d08");
     return [...tod, ...rest];
+  }
+
+  function getEditionDecks() {
+    return DECKS.filter(d => d.kind === "edition");
   }
 
   function getEffectiveWildcards() {
@@ -967,6 +980,9 @@
       formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST begin with "Who at this table..." or "Who here..." for a fun group superlative vote.`;
     } else if (deckId === "d12") {
       formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST be a high-energy 30-second rapid-fire list, pitch, or hype challenge.`;
+    } else if (deck.kind === "edition") {
+      const styleNote = deck.aiStyleNote || `Match the exact tone and audience of the "${deck.title}" edition (${deck.desc}). Do NOT use [Friend] placeholders.`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. ${styleNote}`;
     } else {
       formatInstruction = `Return a JSON array of EXACTLY 7 strings matching the emotional depth of "${deck.title}" (${deck.desc}). Naturally include [Friend] on 3 cards and [Friend A] / [Friend B] on 1 card; keep the remaining 3 cards universal for the speaker.`;
     }
@@ -1119,6 +1135,8 @@
     let bucket = DIG_DEEPER_POOL.party;
     if (deck.kind === "classic") {
       bucket = deck.level === 1 ? DIG_DEEPER_POOL.level1 : (deck.level === 2 ? DIG_DEEPER_POOL.level2 : DIG_DEEPER_POOL.level3);
+    } else if (deck.kind === "edition" && Array.isArray(DIG_DEEPER_POOL[deck.id]) && DIG_DEEPER_POOL[deck.id].length > 0) {
+      bucket = DIG_DEEPER_POOL[deck.id];
     }
     let available = bucket.filter(p => !state.usedDigIds.includes(p));
     if (available.length === 0) {
@@ -1229,7 +1247,10 @@
     return `
       <div class="card-surface deck-card" role="button" tabindex="0" data-open-deck="${deck.id}">
         <div class="deck-card-top">
-          <h3 class="deck-title">${esc(deck.title)}</h3>
+          <div class="deck-title-wrap">
+            <h3 class="deck-title">${esc(deck.title)}</h3>
+            ${deck.kind === "edition" && deck.editionTag ? `<span class="edition-tag">${esc(deck.editionTag)}</span>` : ""}
+          </div>
           <span class="deck-left-count">${left} ${left === 1 ? "CARD" : "CARDS"} LEFT</span>
         </div>
         <p class="deck-desc">${esc(deck.desc)}</p>
@@ -1316,10 +1337,17 @@
     updateWildcardSummary();
 
     const isClassic = state.homeTab === "classic";
+    const isParty = state.homeTab === "party";
+    const isEditions = state.homeTab === "editions";
     $("tabClassic").classList.toggle("active", isClassic);
-    $("tabParty").classList.toggle("active", !isClassic);
+    $("tabParty").classList.toggle("active", isParty);
+    $("tabEditions").classList.toggle("active", isEditions);
+    $("tabClassic").setAttribute("aria-selected", isClassic ? "true" : "false");
+    $("tabParty").setAttribute("aria-selected", isParty ? "true" : "false");
+    $("tabEditions").setAttribute("aria-selected", isEditions ? "true" : "false");
     setVis("homeClassicPane", isClassic);
-    setVis("homePartyPane", !isClassic);
+    setVis("homePartyPane", isParty);
+    setVis("homeEditionsPane", isEditions);
 
     const isQuick = state.arcPace === "quick";
     $("paceFullBtn").classList.toggle("active", !isQuick);
@@ -1369,6 +1397,7 @@
       <div class="level-deck-list">${[1, 2, 3].map(renderLevelCardHtml).join("")}</div>
     `;
     $("partyDecksMount").innerHTML = getOrderedPartyDecks().map(renderDeckCardHtml).join("");
+    $("editionsDecksMount").innerHTML = getEditionDecks().map(renderDeckCardHtml).join("");
 
     document.querySelectorAll("[data-tod-opt-wrap]").forEach(wrap => {
       wrap.addEventListener("click", e => {
@@ -1639,7 +1668,7 @@
 
     const introItem = {
       kind: "intro",
-      introType: deck.kind === "party" ? "party" : "subdeck",
+      introType: deck.kind === "party" ? "party" : (deck.kind === "edition" ? "edition" : "subdeck"),
       deckId,
       level: deck.level || null
     };
@@ -1906,7 +1935,12 @@
       swipeHintEl.classList.toggle("hidden", !isActiveCardStage);
     }
 
-    const showSpeaker = getActivePlayers().length >= 2 && isActiveCardStage && item && item.speaker;
+    const curDeckForSpeaker = item && item.deckId ? getDeck(item.deckId) : null;
+    const activePlayersCount = getActivePlayers().length;
+    const speakerAllowed = curDeckForSpeaker && curDeckForSpeaker.addressing === "you"
+      ? activePlayersCount === 2
+      : activePlayersCount >= 2;
+    const showSpeaker = speakerAllowed && isActiveCardStage && item && item.speaker;
     setVis("turnBanner", showSpeaker);
     if (showSpeaker) $("turnBannerText").textContent = `${item.speaker}'s Turn`;
 
@@ -1937,6 +1971,7 @@
     const rpl = (state.guidedSession && state.guidedSession.levelRounds && state.guidedSession.levelRounds[item.level]) || getEffectiveRoundsPerLevel(state.arcPace, activeCount);
     $("msBadge").textContent = item.tag;
     $("msCount").textContent = `${rpl} ${rpl === 1 ? "ROUND" : "ROUNDS"}`;
+    setVis("msSub", true);
     $("msSub").textContent = `ENTERING LEVEL ${item.level} OF 3`;
     $("msTitle").textContent = item.name;
     $("msDesc").textContent = item.desc;
@@ -2008,7 +2043,8 @@
       const subNames = getLevelDecks(lvl).map(d => d.title);
       $("msBadge").textContent = info.tag;
       $("msCount").textContent = countLabel;
-      $("msSub").textContent = `COMBINED LEVEL \u2022 ${subNames.length} SUB-DECKS MIXED`;
+      $("msSub").textContent = "";
+      setVis("msSub", false);
       $("msTitle").textContent = info.name;
       $("msDesc").textContent = info.desc;
       $("msFootLeft").textContent = subNames.join(" + ").toUpperCase();
@@ -2018,18 +2054,30 @@
         const meta = getPartyIntroMeta(deck);
         $("msBadge").textContent = meta.badge;
         $("msCount").textContent = countLabel;
+        setVis("msSub", true);
         $("msSub").textContent = meta.cue;
         $("msTitle").textContent = deck.title;
         $("msDesc").textContent = meta.brief;
         $("msFootLeft").textContent = activeCount >= 2 ? `${activeCount} PLAYERS AT TABLE` : "PARTY MODE";
+      } else if (deck.kind === "edition") {
+        $("msBadge").textContent = deck.introBadge || "EDITION";
+        $("msCount").textContent = countLabel;
+        $("msSub").textContent = "";
+        setVis("msSub", false);
+        $("msTitle").textContent = deck.title;
+        $("msDesc").textContent = deck.introBrief || deck.desc;
+        $("msFootLeft").textContent = (deck.addressing !== "you" && activeCount >= 2)
+          ? `${activeCount} PLAYERS AT TABLE`
+          : (deck.introFooter || "EDITION DECK");
       } else {
         const lvl = deck.level || 1;
         $("msBadge").textContent = `LEVEL ${lvl} \u2022 ${LEVEL_INFO[lvl].name.toUpperCase()}`;
         $("msCount").textContent = countLabel;
-        $("msSub").textContent = "SINGLE-THEME SUB-DECK";
+        $("msSub").textContent = "";
+        setVis("msSub", false);
         $("msTitle").textContent = deck.title;
         $("msDesc").textContent = deck.desc;
-        $("msFootLeft").textContent = activeCount >= 2 ? `${activeCount} PLAYERS AT TABLE` : `LEVEL ${lvl} SUB-DECK`;
+        $("msFootLeft").textContent = activeCount >= 2 ? `${activeCount} PLAYERS AT TABLE` : "CLASSIC DECK";
       }
     }
 
@@ -2569,13 +2617,22 @@
   function populateCustomDeckSelect() {
     const classicOpts = DECKS.filter(d => d.kind === "classic").map(d => `<option value="${d.id}">${esc(d.title)} (Level ${d.level})</option>`).join("");
     const partyOpts = getOrderedPartyDecks().map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
-    $("customDeckSelect").innerHTML = `<optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>`;
+    const editionOpts = getEditionDecks().map(d => `<option value="${d.id}">${esc(d.title)}</option>`).join("");
+    const edGroup = editionOpts ? `<optgroup label="Editions">${editionOpts}</optgroup>` : "";
+    $("customDeckSelect").innerHTML = `<optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>${edGroup}`;
   }
 
   function syncCustomCardFields() {
-    const isTod = $("customDeckSelect").value === "d08";
+    const deckId = $("customDeckSelect").value;
+    const deck = getDeck(deckId);
+    const isTod = deckId === "d08";
     setVis("customPromptInput", !isTod);
     setVis("customTodWrap", isTod);
+    if (!isTod && $("customPromptInput")) {
+      $("customPromptInput").placeholder = (deck && deck.customPlaceholder)
+        ? deck.customPlaceholder
+        : "Write a prompt (use [Friend], [Friend A], [Friend B])...";
+    }
   }
 
   function renderGeminiKeyStatus() {
@@ -2656,7 +2713,12 @@
         const cnt = (activeStore[d.id] || []).length;
         return `<option value="${d.id}">${esc(d.title)} (${cnt})</option>`;
       }).join("");
-      filterSel.innerHTML = `<option value="all">All Decks (${activeTotal})</option><optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>`;
+      const editionOpts = getEditionDecks().map(d => {
+        const cnt = (activeStore[d.id] || []).length;
+        return `<option value="${d.id}">${esc(d.title)} (${cnt})</option>`;
+      }).join("");
+      const edGroup = editionOpts ? `<optgroup label="Editions">${editionOpts}</optgroup>` : "";
+      filterSel.innerHTML = `<option value="all">All Decks (${activeTotal})</option><optgroup label="Classic">${classicOpts}</optgroup><optgroup label="Party Modes">${partyOpts}</optgroup>${edGroup}`;
       const validDeckIds = new Set(["all", ...DECKS.map(d => d.id)]);
       if (!validDeckIds.has(savedCardsDeckFilter)) savedCardsDeckFilter = "all";
       filterSel.value = savedCardsDeckFilter;
@@ -2791,7 +2853,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.4.10", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.5.0", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -2839,6 +2901,7 @@
   function bindEvents() {
     on("tabClassic", "click", () => { state.homeTab = "classic"; saveState(); renderHome(); });
     on("tabParty", "click", () => { state.homeTab = "party"; saveState(); renderHome(); });
+    on("tabEditions", "click", () => { state.homeTab = "editions"; saveState(); renderHome(); });
 
     const applyArcSettingsChange = updaterFn => {
       const run = () => { updaterFn(); state.guidedSession = null; saveState(); renderHome(); };

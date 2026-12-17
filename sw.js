@@ -1,10 +1,11 @@
-const CACHE_NAME = "befriend-v2.4.10";
+const CACHE_NAME = "befriend-v2.5.0";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./decks.js",
+  "./editions.js",
   "./app.js",
   "./manifest.json",
   "./icon-192.png",
