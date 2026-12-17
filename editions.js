@@ -1,8 +1,8 @@
-/* Befriend Editions Expansion Pack (v2.5.0) — Modular metadata-driven decks */
+/* Befriend Editions Expansion Pack (v2.5.1) — Modular metadata-driven decks */
 window.BEFRIEND_EDITIONS = {
   "PACK_META": {
     "packId": "editions_core_v1",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "label": "Core Editions"
   },
   "DECKS": [
@@ -23,19 +23,19 @@ window.BEFRIEND_EDITIONS = {
       "cards": [
         {
           "id": "ed01_01",
-          "text": "What's a weirdly specific green flag you notice within the first ten minutes of meeting someone?"
+          "text": "What's a tiny green flag you notice in the first ten minutes of meeting someone?"
         },
         {
           "id": "ed01_02",
-          "text": "If you had to defend one guilty-pleasure show, song, or snack in court right now, what's your opening argument?"
+          "text": "What guilty-pleasure show, song, or snack will you shamelessly defend?"
         },
         {
           "id": "ed01_03",
-          "text": "What's something people almost always guess wrong about you before they actually know you?"
+          "text": "What do people almost always guess wrong about you at first?"
         },
         {
           "id": "ed01_04",
-          "text": "If we ditched this plan right now and had two hours with zero logistics, what would you suggest we do?"
+          "text": "If we ditched the plan right now and had two free hours, where would you take us?"
         },
         {
           "id": "ed01_05",
@@ -43,7 +43,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_06",
-          "text": "What kind of compliment actually sticks with you longer than a week?"
+          "text": "What kind of compliment actually stays with you?"
         },
         {
           "id": "ed01_07",
@@ -51,7 +51,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_08",
-          "text": "If your friends had to pitch you in a 15-second movie trailer, what's the tagline?"
+          "text": "If your friends made a movie trailer about you, what's the tagline?"
         },
         {
           "id": "ed01_09",
@@ -59,19 +59,19 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_10",
-          "text": "What's an irrational pet peeve you know is ridiculous, yet still gets you every time?"
+          "text": "What's a ridiculous pet peeve that still gets you every time?"
         },
         {
           "id": "ed01_11",
-          "text": "What's a place—city, café, or hidden spot—where you always feel like the best version of yourself?"
+          "text": "Where's a place—a city, café, or corner—where you feel most like yourself?"
         },
         {
           "id": "ed01_12",
-          "text": "Are you more of a 'plan the itinerary' traveler or a 'wander until we're hungry' traveler?"
+          "text": "When you travel, do you plan every stop or just wander until you're hungry?"
         },
         {
           "id": "ed01_13",
-          "text": "What's a topic you could accidentally talk about for forty minutes without noticing the time?"
+          "text": "What topic could you talk about for thirty minutes without noticing the time?"
         },
         {
           "id": "ed01_14",
@@ -83,39 +83,39 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_16",
-          "text": "What's your honest social-battery curve—slow warm-up, instant spark, or strict curfew?"
+          "text": "When you hang out with someone new, are you a slow warm-up, instant spark, or strict curfew?"
         },
         {
           "id": "ed01_17",
-          "text": "What's a movie, album, or book you wish you could erase from your memory just to experience fresh again?"
+          "text": "What movie, book, or album do you wish you could experience for the first time again?"
         },
         {
           "id": "ed01_18",
-          "text": "What's something you're secretly competitive about even when nobody else is keeping score?"
+          "text": "What are you secretly competitive about even when nobody's keeping score?"
         },
         {
           "id": "ed01_19",
-          "text": "What does an ideal lazy Sunday actually look like for you, hour by hour?"
+          "text": "What does your ideal lazy Sunday look like?"
         },
         {
           "id": "ed01_20",
-          "text": "What's a skill or hobby you'd love to be effortlessly good at without doing the awkward beginner phase?"
+          "text": "What skill do you wish you could magically master and skip the beginner phase?"
         },
         {
           "id": "ed01_21",
-          "text": "What's a rule or habit you've picked up in adulthood that your teenage self would roast you for?"
+          "text": "What adult habit of yours would your teenage self roast you for?"
         },
         {
           "id": "ed01_22",
-          "text": "If you could relive one ordinary afternoon from your past—not a huge milestone, just a great day—which one would it be?"
+          "text": "If you could relive one ordinary, really good afternoon from your past, which one would it be?"
         },
         {
           "id": "ed01_23",
-          "text": "What's your go-to comfort move when you've had a genuinely rough day?"
+          "text": "What's your go-to comfort move after a rough day?"
         },
         {
           "id": "ed01_24",
-          "text": "What's a bold food opinion you stand by even when the entire table disagrees?"
+          "text": "What food opinion will you stand by even if the whole table disagrees?"
         },
         {
           "id": "ed01_25",
@@ -123,19 +123,19 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_26",
-          "text": "When you're really into someone, what's the subtle giveaway you probably don't realize you do?"
+          "text": "What's a subtle giveaway when you're actually into someone?"
         },
         {
           "id": "ed01_27",
-          "text": "What's a song that instantly shifts your energy the second the intro plays?"
+          "text": "What song instantly shifts your mood in the first five seconds?"
         },
         {
           "id": "ed01_28",
-          "text": "What's something small that makes a space feel instantly like home to you?"
+          "text": "What small detail makes a space feel instantly like home to you?"
         },
         {
           "id": "ed01_29",
-          "text": "What's a question you secretly love being asked, but almost nobody thinks to ask?"
+          "text": "What's a question you love being asked, but nobody ever asks?"
         },
         {
           "id": "ed01_30",
@@ -168,59 +168,59 @@ window.BEFRIEND_EDITIONS = {
       "cards": [
         {
           "id": "ed02_01",
-          "text": "What's a family story everyone tells slightly differently depending on who's telling it?"
+          "text": "What family story gets told differently depending on who's telling it?"
         },
         {
           "id": "ed02_02",
-          "text": "What unspoken rule did this family have growing up that felt totally normal until you visited someone else's house?"
+          "text": "What house rule felt totally normal growing up until you visited someone else's home?"
         },
         {
           "id": "ed02_03",
-          "text": "Who at this table takes the longest to get ready to leave the house, and what's their signature excuse?"
+          "text": "Who here takes the longest to get ready—and what's their go-to excuse?"
         },
         {
           "id": "ed02_04",
-          "text": "What smell or home-cooked dish instantly teleports you back to childhood?"
+          "text": "What home-cooked dish or smell instantly takes you back to childhood?"
         },
         {
           "id": "ed02_05",
-          "text": "What's one habit you swore you'd never inherit from your parents—and completely inherited anyway?"
+          "text": "What habit did you swear you'd never pick up from your parents—and totally did?"
         },
         {
           "id": "ed02_06",
-          "text": "What's a family trip or outing that went sideways at the time, but became legendary later?"
+          "text": "What family trip went totally sideways at the time, but is hilarious now?"
         },
         {
           "id": "ed02_07",
-          "text": "What's a phrase or saying someone in this family repeats so often it should be on a T-shirt?"
+          "text": "What phrase does someone in this family say so much it belongs on a T-shirt?"
         },
         {
           "id": "ed02_08",
-          "text": "What's a childhood misadventure you got away with back then—or finally feel safe confessing now?"
+          "text": "What childhood trouble did you get away with that you can finally confess now?"
         },
         {
           "id": "ed02_09",
-          "text": "Who in this family gives the best practical advice, and who gives the best comfort when you just need to vent?"
+          "text": "Who in this family gives the best advice, and who's best when you just need to vent?"
         },
         {
           "id": "ed02_10",
-          "text": "What's a family tradition you genuinely love, and one you wouldn't mind quietly retiring?"
+          "text": "What family tradition do you love, and which one could we quietly retire?"
         },
         {
           "id": "ed02_11",
-          "text": "What's a photo in the family albums that always makes everyone laugh the second it comes out?"
+          "text": "What old family photo makes everyone laugh the second it comes out?"
         },
         {
           "id": "ed02_12",
-          "text": "If this family had to survive together on a reality competition show, who's the strategist, who's the peacemaker, and who gets eliminated first?"
+          "text": "If this family went on a reality show, who's the mastermind and who gets voted off first?"
         },
         {
           "id": "ed02_13",
-          "text": "What's something you only started appreciating about your parents or elders once you got older?"
+          "text": "What did you only start appreciating about your parents or elders once you got older?"
         },
         {
           "id": "ed02_14",
-          "text": "What's the funniest argument or debate this family has had over something completely trivial?"
+          "text": "What's the funniest argument this family has ever had over nothing?"
         },
         {
           "id": "ed02_15",
@@ -228,47 +228,47 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_16",
-          "text": "Who in the family is the hardest to shop for, and what's the best gift anyone has ever nailed for them?"
+          "text": "Who in this family is hardest to shop for—and what gift actually nailed it?"
         },
         {
           "id": "ed02_17",
-          "text": "What's a skill, recipe, or story from an older generation of this family that you want to make sure never gets lost?"
+          "text": "What family recipe, skill, or story do you never want us to lose?"
         },
         {
           "id": "ed02_18",
-          "text": "How has your role in the family—the planner, the joker, the mediator, the quiet one—changed over the years?"
+          "text": "How has your role in this family changed over the years?"
         },
         {
           "id": "ed02_19",
-          "text": "What's a movie, song, or TV show that immediately reminds you of being together at home?"
+          "text": "What movie, show, or song immediately reminds you of being home together?"
         },
         {
           "id": "ed02_20",
-          "text": "What's a holiday or celebration memory that still feels warm every time it pops into your head?"
+          "text": "What holiday memory still makes you smile every time it pops up?"
         },
         {
           "id": "ed02_21",
-          "text": "Who at this table is the most likely to text a single thumbs-up emoji after a three-paragraph message?"
+          "text": "Who here replies with a single thumbs-up after a three-paragraph text?"
         },
         {
           "id": "ed02_22",
-          "text": "What's something you wish you knew more about from your parents' or grandparents' life before kids?"
+          "text": "What do you wish you knew about your parents' or grandparents' life before kids?"
         },
         {
           "id": "ed02_23",
-          "text": "What's a meal or snack that causes an immediate free-for-all the second it hits the table?"
+          "text": "What dish causes an instant free-for-all the second it hits the table?"
         },
         {
           "id": "ed02_24",
-          "text": "What's a trait shared by almost everyone in this family—for better or for worse?"
+          "text": "What trait runs in this whole family, for better or worse?"
         },
         {
           "id": "ed02_25",
-          "text": "What was your absolute favorite weekend activity as a kid before smartphones took over?"
+          "text": "What was your favorite weekend thing to do as a kid before smartphones?"
         },
         {
           "id": "ed02_26",
-          "text": "Who in the family has surprised you the most with how they've grown over the last five years?"
+          "text": "Who in this family has surprised you most with how they've grown lately?"
         },
         {
           "id": "ed02_27",
@@ -276,19 +276,19 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_28",
-          "text": "If you could relive one ordinary family dinner from any year in the past, which era would you pick?"
+          "text": "If you could relive one ordinary family dinner from the past, what era would you pick?"
         },
         {
           "id": "ed02_29",
-          "text": "What's something you're proud of about the way this family shows up when things get hard?"
+          "text": "What makes you proud of how this family shows up when things get tough?"
         },
         {
           "id": "ed02_30",
-          "text": "Who at this table would you call first at 2 AM with a flat tire, and who would you call first with huge good news?"
+          "text": "Who here would you call first with a flat tire at 2 AM—and who gets your big good news first?"
         },
         {
           "id": "ed02_31",
-          "text": "What's a dream trip or big milestone you'd love to see everyone here experience together someday?"
+          "text": "What dream trip or milestone would you love everyone here to do together?"
         },
         {
           "id": "ed02_32",
@@ -313,67 +313,67 @@ window.BEFRIEND_EDITIONS = {
       "cards": [
         {
           "id": "ed03_01",
-          "text": "What's the most wildly unrelated job you had before ending up in this line of work?"
+          "text": "What's the most random job you had before ending up in this field?"
         },
         {
           "id": "ed03_02",
-          "text": "What's a tiny workplace hill you will quietly die on—like calendar invites, slide fonts, or how messages start?"
+          "text": "What's a tiny work pet peeve you'll quietly die on?"
         },
         {
           "id": "ed03_03",
-          "text": "If you could delete one corporate phrase from the English language forever, which one is gone first?"
+          "text": "If you could ban one corporate phrase forever, which one goes first?"
         },
         {
           "id": "ed03_04",
-          "text": "What's a skill you picked up completely outside of work that secretly makes you better at your job?"
+          "text": "What skill from outside work secretly makes you better at your job?"
         },
         {
           "id": "ed03_05",
-          "text": "What's an off-the-clock hobby or rabbit hole you've been into lately that has zero to do with work?"
+          "text": "What hobby or rabbit hole have you been into lately outside of work?"
         },
         {
           "id": "ed03_06",
-          "text": "What time of day is your brain genuinely sharp, and when are you strictly running on vibes and caffeine?"
+          "text": "When is your brain sharpest at work, and when are you just running on caffeine?"
         },
         {
           "id": "ed03_07",
-          "text": "What's a project or moment in your career that looked messy in the middle, but you're weirdly proud of now?"
+          "text": "What messy project are you weirdly proud of now?"
         },
         {
           "id": "ed03_08",
-          "text": "What's your honest desktop or browser-tab situation right now—zen minimalist or forty-seven open tabs?"
+          "text": "Be honest: is your desktop minimalist, or 47 open tabs?"
         },
         {
           "id": "ed03_09",
-          "text": "What's a rookie mistake you made early in your career that you can finally laugh about now?"
+          "text": "What early-career mistake can you finally laugh about now?"
         },
         {
           "id": "ed03_10",
-          "text": "If you could swap jobs with anyone in a totally different industry for just one week, what would you try?"
+          "text": "If you could swap into a totally different industry for one week, what would you try?"
         },
         {
           "id": "ed03_11",
-          "text": "What's a small thing a teammate can do that instantly makes your workday ten times smoother?"
+          "text": "What small thing can a teammate do that makes your day way smoother?"
         },
         {
           "id": "ed03_12",
-          "text": "What's your go-to soundtrack or background setup when you need to lock in and actually finish something?"
+          "text": "What's your go-to setup or playlist when you really need to lock in?"
         },
         {
           "id": "ed03_13",
-          "text": "What's the best piece of career advice you ever received—or the worst piece you're glad you ignored?"
+          "text": "What's the best career advice you've gotten—or the worst you're glad you ignored?"
         },
         {
           "id": "ed03_14",
-          "text": "If this team had to open a neighborhood café or food truck tomorrow, what role is everyone running?"
+          "text": "If this team opened a café or food truck tomorrow, who's running what?"
         },
         {
           "id": "ed03_15",
-          "text": "What's something about your role that friends or family outside your field never quite understand?"
+          "text": "What part of your job do friends and family never quite understand?"
         },
         {
           "id": "ed03_16",
-          "text": "What's a surprisingly useful shortcut, tool, or workflow trick you swear by?"
+          "text": "What work shortcut or trick do you swear by?"
         },
         {
           "id": "ed03_17",
@@ -381,7 +381,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_18",
-          "text": "What's your ultimate lunch-break or post-work ritual that signals your brain is officially off the clock?"
+          "text": "What's your go-to ritual when you finally sign off for the day?"
         },
         {
           "id": "ed03_19",
@@ -389,7 +389,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_20",
-          "text": "Are you a 'quick five-minute huddle' person or a 'please put it in a clear message' person?"
+          "text": "Are you a 'quick 5-minute call' person or a 'just text me' person?"
         },
         {
           "id": "ed03_21",
@@ -397,47 +397,47 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_22",
-          "text": "What's something you used to stress about at work that barely phases you anymore?"
+          "text": "What used to stress you out at work that barely bothers you now?"
         },
         {
           "id": "ed03_23",
-          "text": "What's a side quest or dream project you'd pitch if you had a fully funded 'experiment week' at work?"
+          "text": "If work gave you one funded 'experiment week,' what dream project would you pitch?"
         },
         {
           "id": "ed03_24",
-          "text": "What's the funniest video-call, autocorrect, or office moment you've witnessed firsthand?"
+          "text": "What's the funniest video-call or office slip-up you've seen?"
         },
         {
           "id": "ed03_25",
-          "text": "How did your first impression of this team compare to what working together is actually like?"
+          "text": "How did your first impression of this team compare to the reality?"
         },
         {
           "id": "ed03_26",
-          "text": "What's a non-work talent or random trivia topic you could probably win a friendly bet on?"
+          "text": "What random talent or trivia topic could you win a friendly bet on?"
         },
         {
           "id": "ed03_27",
-          "text": "What's your favorite way to celebrate wrapping up a tough deadline or big launch?"
+          "text": "How do you like to celebrate finishing a tough deadline?"
         },
         {
           "id": "ed03_28",
-          "text": "What's one thing you're intentionally trying to learn or get sharper at this year?"
+          "text": "What's one thing you're trying to get sharper at this year?"
         },
         {
           "id": "ed03_29",
-          "text": "If you could redesign one everyday part of modern work life from scratch, what would you fix first?"
+          "text": "If you could fix one annoying part of modern work life overnight, what is it?"
         },
         {
           "id": "ed03_30",
-          "text": "What's the best team meal, offsite, or spontaneous work hangout you've ever been part of?"
+          "text": "What's the best team hangout or meal you've ever been part of?"
         },
         {
           "id": "ed03_31",
-          "text": "What's a compliment about your work style that genuinely means the most to you?"
+          "text": "What compliment about how you work means the most to you?"
         },
         {
           "id": "ed03_32",
-          "text": "Give a quick shout-out: what's something someone at this table makes look effortless that is actually hard?"
+          "text": "Quick shout-out: what does someone at this table make look effortless?"
         }
       ]
     }
@@ -458,7 +458,7 @@ window.BEFRIEND_EDITIONS = {
     "ed01_13": "What first pulled you into that rabbit hole?",
     "ed01_14": "Was it the food itself, or the company and moment around it?",
     "ed01_15": "Did it change how you treat strangers in similar moments?",
-    "ed01_16": "What's the tell that your battery is hitting ten percent?",
+    "ed01_16": "What's the giveaway when your energy hits ten percent?",
     "ed01_17": "What moment in it hit you the hardest the first time?",
     "ed01_18": "Are you a graceful winner, or quietly smug about it?",
     "ed01_19": "How much of it involves staying in versus getting out of the house?",
@@ -486,7 +486,7 @@ window.BEFRIEND_EDITIONS = {
     "ed02_09": "What's a piece of advice from them you still use?",
     "ed02_10": "What's a brand-new tradition you'd love this family to start?",
     "ed02_11": "What was happening right before that picture was snapped?",
-    "ed02_12": "Would you actually trust the strategist's plan?",
+    "ed02_12": "Would you actually trust the mastermind's plan?",
     "ed02_13": "Have you ever told them that out loud?",
     "ed02_14": "Is that debate actually settled, or still simmering?",
     "ed02_15": "Do you think they realized how much it meant at the time?",
@@ -514,7 +514,7 @@ window.BEFRIEND_EDITIONS = {
     "ed03_05": "What's the coolest thing you've learned or made from it so far?",
     "ed03_06": "What's your ideal task to hide behind during the afternoon slump?",
     "ed03_07": "What was the turning point where it finally clicked?",
-    "ed03_08": "Do you actually know what's in tab number twenty-three, or is it emotional support?",
+    "ed03_08": "Do you actually know what's in tab 23, or is it just emotional support?",
     "ed03_09": "How did your manager or team handle it at the time?",
     "ed03_10": "What part of that job do you think would humble you by day two?",
     "ed03_11": "Who on the team is quietly great at doing that?",

@@ -5,556 +5,877 @@
   // LEVELS & 416 COMPLETE BASE CARDS (12 DECKS // 47 STANDARD + 17 ADULT 18+ IN TRUTH OR DARE)
   // =====================================================================
   const LEVEL_INFO = {
-    1: { name: "Perception", tag: "LEVEL 1 \u2022 PERCEPTION", desc: "Playful read-the-room observations, initial impressions, and the everyday sparks people notice first." },
-    2: { name: "Connection", tag: "LEVEL 2 \u2022 CONNECTION", desc: "Unspoken chemistry, shared turning points, and the moments that actually build trust around this table." },
-    3: { name: "Reflection", tag: "LEVEL 3 \u2022 REFLECTION", desc: "After-hours honesty, emotional growth, and what you want to carry forward from tonight." }
-  };
+    "1": {
+        "name": "Perception",
+        "tag": "LEVEL 1 • PERCEPTION",
+        "desc": "Playful read-the-room observations, initial impressions, and the everyday sparks people notice first."
+    },
+    "2": {
+        "name": "Connection",
+        "tag": "LEVEL 2 • CONNECTION",
+        "desc": "Unspoken chemistry, shared turning points, and the moments that actually build trust around this table."
+    },
+    "3": {
+        "name": "Reflection",
+        "tag": "LEVEL 3 • REFLECTION",
+        "desc": "After-hours honesty, emotional growth, and what you want to carry forward from tonight."
+    }
+};
 
   const DECKS = [
     {
-      id: "d01", kind: "classic", level: 1, title: "First Impressions",
-      desc: "Playful read-the-room observations, initial vibes, and how you come across before people really know you.",
-      cards: [
-        "What was your very first impression of [Friend], and which part turned out to be completely wrong?",
-        "What energy do you think you give off during the first ten minutes of meeting someone new?",
-        "Look at [Friend]. If you knew nothing about them, what job or secret hobby would you guess they had?",
-        "Between [Friend A] and [Friend B], who looks more intimidating before they start talking?",
-        "What is something people almost always assume about you that couldn't be further from the truth?",
-        "What subtle detail about [Friend] immediately gives away that they're having a genuinely good day?",
-        "If a stranger judged your personality strictly from your lock screen and recent emojis, what would they conclude?",
-        "Who at this table gives off the calmest outer energy even when everything is chaotic inside?",
-        "What was [Friend]'s most obvious green flag the very first time you hung out?",
-        "Do you think you come across as harder to read or easier to read than you actually feel?",
-        "Between [Friend A] and [Friend B], who would make a better undercover detective at a dinner party?",
-        "What compliment do acquaintances give you that feels very different from what close friends appreciate?",
-        "If someone only watched your face while you listened to a wild story—never hearing you speak—what would they assume about you?",
-        "Looking at [Friend], would you guess they were a rule-follower or a quiet rebel growing up?",
-        "What part of your personality surprises people once they text you versus talking in person?",
-        "Between [Friend A] and [Friend B], who would a stranger at a cafe feel more comfortable asking to watch their laptop?",
-        "If someone judged you solely by your shoe choice today, what story would they invent?",
-        "What did you assume [Friend]'s job or major was before you knew for sure?",
-        "Do people usually mistake your quietness for shyness, judgment, or peace?",
-        "What's a stereotype about your birth order or zodiac vibe that you completely defy?",
-        "Ask [Friend]: what's the first adjective you'd use to describe me to someone who hasn't met me?",
-        "Who at this table looks like they always have a backup charger and ibuprofen — and do they?",
-        "What compliment have you gotten from a stranger that stuck with you for years?",
-        "Between [Friend A] and [Friend B], who seems harder to surprise with a secret party?",
-        "What's one thing your posture or body language gives away before you say a word?",
-        "Looking at [Friend], what kind of book or podcast do they look like they're halfway through?",
-        "What's the funniest misread someone ever had about your taste or background?",
-        "Do I come across as someone who makes decisions with their head first or their gut first?",
-        "What small tell reveals that [Friend] is genuinely excited about something?",
-        "If you met yourself at a dinner table tonight, what would your honest first impression be?",
-        "Who here looks most likely to talk their way into a sold-out restaurant without a reservation?",
-        "What side of you only comes out when you feel 100% safe from being misunderstood?"
-      ]
+        "id": "d01",
+        "kind": "classic",
+        "level": 1,
+        "title": "First Impressions",
+        "desc": "Playful read-the-room observations, initial vibes, and how you come across before people really know you.",
+        "cards": [
+            "What was your first impression of [Friend], and what part turned out completely wrong?",
+            "What vibe do you think you give off in the first ten minutes of meeting someone?",
+            "Look at [Friend]. If you knew nothing about them, what job or secret hobby would you guess they had?",
+            "Between [Friend A] and [Friend B], who looks more intimidating before they start talking?",
+            "What do people almost always assume about you that's completely wrong?",
+            "What little tell gives away that [Friend] is having a really good day?",
+            "If a stranger only saw your lock screen and recent emojis, what would they guess about you?",
+            "Who here looks the calmest on the outside even when it's pure chaos inside?",
+            "What was [Friend]'s most obvious green flag the very first time you hung out?",
+            "Are you easier or harder to read than you think?",
+            "Between [Friend A] and [Friend B], who would make a better undercover detective at a dinner party?",
+            "What compliment do acquaintances give you that's totally different from what close friends say?",
+            "If someone only watched your face while you listened to a wild story, what would they assume about you?",
+            "Looking at [Friend], would you guess they were a rule-follower or a quiet rebel growing up?",
+            "How does your texting personality surprise people compared to talking in person?",
+            "Between [Friend A] and [Friend B], who would a stranger at a café trust to watch their laptop?",
+            "If someone judged you strictly by your shoes today, what would they assume?",
+            "What did you assume [Friend]'s job or major was before you knew for sure?",
+            "Do people usually mistake your quietness for shyness, judgment, or peace?",
+            "What's a stereotype about your birth order or zodiac vibe that you completely defy?",
+            "Ask [Friend]: what's the first word you'd use to describe me to a stranger?",
+            "Who at this table looks like they always have a backup charger and ibuprofen — and do they?",
+            "What compliment have you gotten from a stranger that stuck with you for years?",
+            "Between [Friend A] and [Friend B], who seems harder to surprise with a secret party?",
+            "What's one thing your posture or body language gives away before you say a word?",
+            "Looking at [Friend], what kind of book or podcast do they look like they're halfway through?",
+            "What's the funniest misread someone ever had about your taste or background?",
+            "Do I come across as more of a head-first or gut-first decision maker?",
+            "What small tell reveals that [Friend] is genuinely excited about something?",
+            "If you met yourself at a dinner table tonight, what would your honest first impression be?",
+            "Who here looks most likely to talk their way into a sold-out restaurant without a reservation?",
+            "What side of you only comes out when you feel totally safe around someone?"
+        ]
     },
     {
-      id: "d02", kind: "classic", level: 1, title: "Everyday Sparks",
-      desc: "Curious habits, low-stakes quirks, personal taste, and the subtle tells that make you unmistakably you.",
-      cards: [
-        "What tiny, low-stakes ritual can single-handedly rescue an otherwise chaotic day for you?",
-        "What is your dead giveaway tell when your social battery has quietly hit zero?",
-        "What oddly specific topic could you give an unprepared 10-minute presentation on right now?",
-        "How does your texting personality compare to how you actually sound in person around [Friend]?",
-        "Between [Friend A] and [Friend B], who has stronger opinions about where the group eats?",
-        "What is a harmless everyday habit of yours that would baffle someone living with you for a week?",
-        "What song, scent, or meal instantly transports you back to a very specific chapter of your life?",
-        "When you're stressed, do you over-organize, go completely quiet, or start making jokes?",
-        "What kind of errand or mundane chore do you secretly find therapeutic?",
-        "What do you think [Friend]'s signature catchphrase or most-used reaction would be if they were a character?",
-        "What small luxury under twenty dollars makes you feel disproportionately put-together?",
-        "If [Friend] curated your weekend itinerary from scratch, what is the best thing they'd include?",
-        "What's your go-to polite exit strategy when you're ready to leave a gathering early?",
-        "Which notification sound or message preview makes your shoulders tense up fastest?",
-        "How does [Friend] act when they're pretending they aren't tired at the table?",
-        "What ritual do you perform alone at home that nobody here has ever witnessed?",
-        "Between [Friend A] and [Friend B], who is better at small talk with someone's parents?",
-        "What phrase do you catch yourself overusing in emails or texts to sound warmer?",
-        "When you have a free evening with zero plans, what do you say you'll do vs. actually do?",
-        "What everyday chore do you put off until the last possible moment every single week?",
-        "Ask [Friend]: what's my most predictable order or habit whenever we hang out?",
-        "What mood do you tend to mask with humor when people ask how you're doing?",
-        "What tiny shift in your morning makes the whole rest of your day run smoother?",
-        "In a crisis, do you turn into the logistics manager, the emotional anchor, or the comedian?",
-        "What tab or note has been open on your phone for months because closing it feels like giving up?",
-        "Between [Friend A] and [Friend B], who is quicker to say 'no' to plans they don't want to attend?",
-        "What social situation still makes you feel weirdly awkward no matter how old you get?",
-        "What do you spend money on quietly without ever feeling the need to justify it?",
-        "How does your texting style change depending on how close you feel to someone?",
-        "What's an unspoken rule you follow in your own head that nobody else knows exists?",
-        "Ask [Friend] what role they think you naturally fill whenever a group can't make a decision.",
-        "What mask did you wear a lot in your teens or early twenties that you've finally retired?"
-      ]
+        "id": "d02",
+        "kind": "classic",
+        "level": 1,
+        "title": "Everyday Sparks",
+        "desc": "Curious habits, low-stakes quirks, personal taste, and the subtle tells that make you unmistakably you.",
+        "cards": [
+            "What tiny ritual can instantly rescue a chaotic day for you?",
+            "What's your dead giveaway when your social battery hits zero?",
+            "What weirdly specific topic could you give a 10-minute talk on with zero prep?",
+            "How different is your texting vibe from how you actually sound around [Friend]?",
+            "Between [Friend A] and [Friend B], who has stronger opinions about where the group eats?",
+            "What harmless habit of yours would confuse a new roommate in week one?",
+            "What song, scent, or meal instantly takes you back to a specific chapter of your life?",
+            "When you're stressed, do you over-organize, go completely quiet, or start making jokes?",
+            "What boring errand or chore do you secretly find relaxing?",
+            "If [Friend] were a TV character, what would their signature catchphrase be?",
+            "What little luxury under twenty bucks makes you feel weirdly put-together?",
+            "If [Friend] planned your whole weekend, what's the best thing they'd put on it?",
+            "What's your go-to move when you want to leave a hangout early?",
+            "Which notification sound or message preview makes your shoulders tense up fastest?",
+            "How does [Friend] act when they're pretending they aren't tired at the table?",
+            "What weird little routine do you do home alone that nobody here has seen?",
+            "Between [Friend A] and [Friend B], who is better at small talk with someone's parents?",
+            "What phrase do you catch yourself overusing in emails or texts to sound warmer?",
+            "When you have a free evening with zero plans, what do you say you'll do vs. actually do?",
+            "What chore do you put off until the absolute last minute every week?",
+            "Ask [Friend]: what's my most predictable order or habit whenever we hang out?",
+            "What mood do you tend to mask with humor when people ask how you're doing?",
+            "What tiny shift in your morning makes the whole rest of your day run smoother?",
+            "In a crisis, are you the planner, the calm anchor, or the comedian?",
+            "What tab or note has been open on your phone for months because closing it feels like giving up?",
+            "Between [Friend A] and [Friend B], who's quicker to say no to plans they aren't feeling?",
+            "What social situation still makes you feel weirdly awkward no matter how old you get?",
+            "What do you spend money on with zero guilt?",
+            "How does your texting style change depending on how close you feel to someone?",
+            "What unspoken rule do you live by that nobody else even knows about?",
+            "Ask [Friend]: what role do I usually fall into when a group can't decide?",
+            "What persona did you put on in your teens or early twenties that you've finally dropped?"
+        ]
     },
     {
-      id: "d03", kind: "classic", level: 2, title: "Unspoken Chemistry",
-      desc: "Relational dynamics, candid appreciation, and the quiet ways friendships click into place.",
-      cards: [
-        "When did you first realize you didn't have to edit yourself around [Friend]?",
-        "What is something [Friend] brings into a room that shifts the whole table's energy for the better?",
-        "Between [Friend A] and [Friend B], who notices first when someone in the group is quietly off?",
-        "What is a small moment with [Friend] they probably forgot, yet you still remember clearly?",
-        "What kind of honesty from a friend feels scary in the moment, even though it makes you trust them ten times more?",
-        "If you needed advice at midnight—not comfort, actual clarity—what would you ask [Friend]?",
-        "Between [Friend A] and [Friend B], how do their styles of showing care complement each other?",
-        "What is a boundary you've gotten much braver about holding over the past year?",
-        "What topic brings out the most animated, unfiltered version of [Friend]?",
-        "How do you usually show people you care when words feel a little too awkward?",
-        "What is one quality in [Friend] you wish they gave themselves far more credit for?",
-        "If [Friend A] and [Friend B] co-hosted a podcast or started a side project together, what dynamic would carry it?",
-        "What kind of apology actually repairs trust for you — words, explanation, or changed behavior?",
-        "When was the last time someone made you feel deeply listened to without trying to fix anything?",
-        "What vulnerability still feels risky for you to admit even around good friends?",
-        "Tell [Friend] one moment where you quietly respected how they stood their ground.",
-        "What emotion were you taught to hide growing up that you're learning to make room for now?",
-        "When you pull back from people, what are you usually hoping someone will notice?",
-        "Between [Friend A] and [Friend B], who is better at calling a friend out gently without making them feel defensive?",
-        "What compliment feels hardest for you to accept without deflecting or making a joke?",
-        "What's one thing you're carrying this month that hasn't come up in casual catch-ups?",
-        "Ask [Friend]: when have you felt closest to me in our friendship so far?",
-        "What did it take for you to realize a boundary wasn't selfish, just necessary?",
-        "Where in your life are you currently being braver than it looks from the outside?",
-        "What makes you feel emotionally safe enough to disagree with someone you care about?",
-        "Tell [Friend] one quality of theirs that makes people open up around them.",
-        "When you're hard on yourself, whose voice or expectation does it usually sound like?",
-        "What quiet act of loyalty from a friend meant everything to you—even if they thought it was no big deal?",
-        "What kind of reassurance helps you most when self-doubt gets loud?",
-        "What part of your story used to feel embarrassing and now feels like proof of resilience?",
-        "If you dropped one expectation of trying to 'have it all together' this week, what would soften?",
-        "What's a small gesture from a friend that means ten times more to you than a grand speech?"
-      ]
+        "id": "d03",
+        "kind": "classic",
+        "level": 2,
+        "title": "Unspoken Chemistry",
+        "desc": "Relational dynamics, candid appreciation, and the quiet ways friendships click into place.",
+        "cards": [
+            "When did you first realize you didn't have to edit yourself around [Friend]?",
+            "What does [Friend] bring into a room that immediately lifts the whole vibe?",
+            "Between [Friend A] and [Friend B], who notices first when someone is quietly off?",
+            "What small moment with [Friend] did they probably forget, but you still remember?",
+            "What kind of honesty from a friend stings at first, but makes you trust them way more?",
+            "If you needed honest clarity at midnight, not just comfort, what would you ask [Friend]?",
+            "How do [Friend A] and [Friend B] show they care in totally different ways?",
+            "What boundary have you gotten much better at holding this past year?",
+            "What topic gets [Friend] the most animated and unfiltered?",
+            "How do you show someone you care when words feel awkward?",
+            "What's one thing about [Friend] they don't give themselves nearly enough credit for?",
+            "If [Friend A] and [Friend B] started a podcast together, what would their dynamic be?",
+            "What kind of apology actually rebuilds trust for you—words, owning why, or changed behavior?",
+            "When did someone last make you feel really heard without trying to fix anything?",
+            "What's something vulnerable that still feels risky to admit, even to close friends?",
+            "Tell [Friend] one moment where you quietly respected how they stood their ground.",
+            "What emotion were you taught to hide growing up that you're learning to make room for now?",
+            "When you pull back from people, what are you usually hoping someone will notice?",
+            "Between [Friend A] and [Friend B], who's better at calling someone out gently without making it awkward?",
+            "What compliment do you always deflect with a joke?",
+            "What's one thing you're carrying this month that hasn't come up in casual catch-ups?",
+            "Ask [Friend]: when have you felt closest to me in our friendship so far?",
+            "What did it take for you to realize a boundary wasn't selfish, just necessary?",
+            "Where in your life are you currently being braver than it looks from the outside?",
+            "What makes you feel safe enough to disagree with someone you care about?",
+            "Tell [Friend] one quality of theirs that makes people open up around them.",
+            "When you're hard on yourself, whose voice or expectation does it usually sound like?",
+            "What small act of loyalty from a friend meant everything to you, even if they thought nothing of it?",
+            "What kind of reassurance helps you most when self-doubt gets loud?",
+            "What part of your past used to feel embarrassing, but now makes you proud?",
+            "What part of your week would feel lighter if you stopped trying to look like you have it all together?",
+            "What small gesture from a friend means way more to you than a big speech?"
+        ]
     },
     {
-      id: "d04", kind: "classic", level: 2, title: "Shared Turning Points",
-      desc: "Formative stories, pivots, and the moments that changed how you trust or show up for people.",
-      cards: [
-        "What is a turning point in your life that seemed minor at the time, yet quietly changed everything after?",
-        "What experience taught you the difference between friends of convenience and real friends?",
-        "When was the last time you surprised yourself with how calmly you handled something hard?",
-        "What kind of support do you actually need during a rough week versus what people usually assume you want?",
-        "What was a 'no' or a disappointment that ended up protecting you in hindsight?",
-        "Who in your life modeled the kind of loyalty or generosity you still try to live up to?",
-        "What have you changed your mind about over the last two years that your younger self was certain of?",
-        "Tell [Friend] about a risk you're glad you took even though your voice shook at the time.",
-        "What hard conversation in your past ended up deepening a relationship instead of breaking it?",
-        "When do you feel most genuinely understood without having to over-explain yourself?",
-        "Between [Friend A] and [Friend B], who has navigated change in a way you quietly respect?",
-        "What lesson about trust took you the longest to learn without letting it make you cynical?",
-        "What quiet realization changed the direction of your life without anyone noticing at first?",
-        "When have you walked away from something good on paper because it felt wrong in your gut?",
-        "What truth do you wish people talked about more honestly regarding adult friendships?",
-        "Ask [Friend]: what's a hard decision from your past that clearly paid off in who you are today?",
-        "What habit of self-sabotage do you catch much earlier now than you used to?",
-        "What's something you used to judge in other people until life humbled you in the exact same area?",
-        "Between [Friend A] and [Friend B], what core value seems non-negotiable to both of them?",
-        "What compromise did you once make to keep the peace that taught you never to shrink like that again?",
-        "If you stopped optimizing for how your life looks from the outside, what would you change first?",
-        "What unspoken rule in your family did you consciously decide not to carry forward?",
-        "Tell [Friend] about a moment when watching their honesty or courage quietly nudged you to be braver too.",
-        "When was the last time changing your mind about something important felt like growth, not defeat?",
-        "What uncomfortable truth has been knocking on your shoulder lately asking for attention?",
-        "What price did you pay for a past ambition — and would you pay it again knowing the cost?",
-        "What kind of loyalty have you learned is healthy versus loyalty that drains you dry?",
-        "Ask [Friend]: what's one risk you think I'm ready for even if I'm still hesitating?",
-        "What mistake taught you more about your character than your easiest wins ever did?",
-        "What are you done explaining or justifying to people who are committed to misunderstanding you?",
-        "When have you felt proud of telling a hard truth kindly instead of disappearing?",
-        "If your calmer future self sat down here for two minutes, what worry would they tell you to put down?"
-      ]
+        "id": "d04",
+        "kind": "classic",
+        "level": 2,
+        "title": "Shared Turning Points",
+        "desc": "Formative stories, pivots, and the moments that changed how you trust or show up for people.",
+        "cards": [
+            "What small turning point seemed minor at the time, but quietly changed everything?",
+            "What experience taught you the difference between friends of convenience and real friends?",
+            "When was the last time you surprised yourself with how calmly you handled something hard?",
+            "During a rough week, what support do you actually need versus what people usually give?",
+            "What 'no' or disappointment turned out to be a blessing in hindsight?",
+            "Who in your life modeled the kind of loyalty or generosity you still try to live up to?",
+            "What have you changed your mind on lately that your younger self was sure about?",
+            "Tell [Friend] about a risk you're glad you took even though your voice shook at the time.",
+            "What tough conversation actually made a relationship stronger instead of breaking it?",
+            "When do you feel understood without having to over-explain?",
+            "Between [Friend A] and [Friend B], whose way of handling big changes do you quietly respect?",
+            "What lesson about trust took you the longest to learn without letting it make you cynical?",
+            "What quiet realization changed the direction of your life without anyone noticing at first?",
+            "When have you walked away from something good on paper because it felt wrong in your gut?",
+            "What truth about adult friendships do you wish people talked about more?",
+            "Ask [Friend]: what hard decision from your past clearly paid off?",
+            "What self-sabotaging habit do you catch way faster now than you used to?",
+            "What did you used to judge people for until life humbled you the exact same way?",
+            "Between [Friend A] and [Friend B], what core value seems non-negotiable to both of them?",
+            "What compromise did you once make to keep the peace that you'd never make again?",
+            "If you stopped caring how your life looks from the outside, what would you change first?",
+            "What unspoken family rule did you decide not to carry forward?",
+            "Tell [Friend] about a time their honesty or courage pushed you to be braver too.",
+            "When was the last time changing your mind about something important felt like growth, not defeat?",
+            "What uncomfortable truth have you been putting off facing lately?",
+            "What did a past goal cost you—and would you still pay that price?",
+            "How do you tell healthy loyalty apart from loyalty that just drains you?",
+            "Ask [Friend]: what's one risk you think I'm ready for even if I'm still hesitating?",
+            "What mistake taught you more about yourself than any easy win?",
+            "What are you done explaining to people who just want to misunderstand you?",
+            "When have you felt proud of telling a hard truth kindly instead of disappearing?",
+            "If your future self sat down here right now, what worry would they tell you to drop?"
+        ]
     },
     {
-      id: "d05", kind: "classic", level: 3, title: "After Hours",
-      desc: "Late-night honesty, quiet fears, and the truths we rarely say out loud before midnight.",
-      cards: [
-        "What have you been carrying on your mind lately that you haven't wanted to burden anyone with?",
-        "When you say 'I'm fine, just busy,' what is usually the truer sentence underneath?",
-        "What fear about the future visits you most often when the room goes quiet?",
-        "Where in your life right now are you pretending to be more certain than you actually feel?",
-        "What apology did you never receive that you eventually had to forgive on your own terms?",
-        "When was the last time you felt lonely even though you were surrounded by people you like?",
-        "What part of yourself do you still hesitate to show until you're 100% sure someone won't judge it?",
-        "What is one honest update you want [Friend] to know about how this season of life really feels?",
-        "What expectation—from family, career, or yourself—are you exhausted from trying to meet?",
-        "What compliment or reassurance do you secretly wish you heard more often, even if you'd brush it off?",
-        "What decision have you been postponing because deep down you already know what choosing it requires?",
-        "If everyone at this table promised zero judgment, what worry would feel lighter just by naming it aloud?",
-        "What answer from someone else tonight lingered in your chest after we moved to the next card?",
-        "Looking around this table, what common thread do you think pulled this group together?",
-        "Tell [Friend] one way their perspective has widened how you look at things.",
-        "What part of your younger self are you happiest to realize is still very much alive in you?",
-        "How do you measure a 'good year' now compared to how you measured it five years ago?",
-        "Ask [Friend]: what's something subtle about me that you think hasn't changed since we met?",
-        "What pace of life feels sustainable for your spirit right now — and how close are you to living it?",
-        "Between [Friend A] and [Friend B], what shared moment with them still makes you smile on sight?",
-        "What has friendship given you in this season that romance, work, or achievement never could?",
-        "When do you notice yourself feeling most generous and unhurried with the people around you?",
-        "What quiet joy from the last seven days deserves more credit than you gave it at the time?",
-        "Tell [Friend] one honest thing you admire about how they keep going when life gets heavy.",
-        "What question from tonight would you actually want to journal or think about tomorrow?",
-        "Where in your life have you traded intensity for genuine peace — and loved the trade?",
-        "Ask [Friend]: what blind spot of mine do you view with way more grace than I do?",
-        "What does showing up wholeheartedly look like for you when life gets busy?",
-        "What old measure of success no longer impresses you the way kindness and presence do?",
-        "Who in your life mirrors back your best instincts without making you feel judged?",
-        "What truth about yourself felt lighter the moment you said it out loud tonight?",
-        "If tonight had a single theme word for where everyone is in life, what word would you pick?"
-      ]
+        "id": "d05",
+        "kind": "classic",
+        "level": 3,
+        "title": "After Hours",
+        "desc": "Late-night honesty, quiet fears, and the truths we rarely say out loud before midnight.",
+        "cards": [
+            "What's been weighing on you lately that you didn't want to put on anyone else?",
+            "When you say 'I'm fine, just busy,' what's usually the honest answer?",
+            "What fear about the future hits you most when everything gets quiet?",
+            "Where in your life are you acting more certain than you actually feel?",
+            "What apology did you never get that you had to let go of on your own?",
+            "When was the last time you felt lonely even though you were surrounded by people you like?",
+            "What part of yourself do you hide until you're sure someone won't judge you?",
+            "What's one honest update you want [Friend] to know about how life really feels right now?",
+            "What expectation from family, work, or yourself are you tired of trying to live up to?",
+            "What reassurance do you secretly wish you heard more, even if you'd brush it off?",
+            "What decision have you been putting off because you already know what it'll take?",
+            "If everyone here promised zero judgment, what worry would feel lighter to say out loud?",
+            "What answer from someone tonight stuck with you even after we moved on?",
+            "Looking around this table, what common thread do you think pulled this group together?",
+            "Tell [Friend] one way they've changed how you see things.",
+            "What part of your younger self are you glad is still alive in you?",
+            "How do you measure a 'good year' now compared to how you measured it five years ago?",
+            "Ask [Friend]: what's something subtle about me that you think hasn't changed since we met?",
+            "What pace of life actually feels sustainable for you right now—and how close are you?",
+            "What shared moment with [Friend A] or [Friend B] still makes you smile every time?",
+            "What has friendship given you lately that work or romance never could?",
+            "When do you feel most present and unhurried with the people around you?",
+            "What small good moment from this past week didn't get enough credit?",
+            "Tell [Friend] one honest thing you admire about how they keep going when life gets heavy.",
+            "What question from tonight would you actually want to journal or think about tomorrow?",
+            "Where in your life did you trade intensity for peace and never look back?",
+            "Ask [Friend]: what flaw of mine are you way kinder about than I am?",
+            "How do you still show up for people when life gets packed?",
+            "What old version of success stopped impressing you once you valued real peace more?",
+            "Who in your life brings out your best instincts without making you feel judged?",
+            "What truth about yourself felt lighter the moment you said it out loud tonight?",
+            "If tonight had one theme word for where everyone's at right now, what would it be?"
+        ]
     },
     {
-      id: "d06", kind: "classic", level: 3, title: "Deep Reflection",
-      desc: "Emotional growth, grounded vulnerability, and what you want to leave behind or carry forward.",
-      cards: [
-        "What trait in yourself did you once treat as a flaw that you now recognize kept you safe?",
-        "Where are you being noticeably harsher on yourself right now than you would ever let [Friend] be on themselves?",
-        "What old survival habit are you actively unlearning in this chapter of your life?",
-        "How would the version of you from three years ago react to the person sitting in your chair tonight?",
-        "What have you learned about grace or patience simply from watching how [Friend] moves through life?",
-        "What are you ready to stop apologizing for as this year moves forward?",
-        "What does a genuinely rich, peaceful life look like to you right now—stripped of everyone else's scorecard?",
-        "What is one thing you're deeply grateful to share with [Friend] in this season?",
-        "Tell the person to your right one strength in them that makes people around them feel steadier.",
-        "Between [Friend A] and [Friend B], what growth have you noticed in them that deserves to be named out loud?",
-        "If you could leave one heavy thought at this table tonight and walk out lighter, what would it be?",
-        "What truth about yourself do you want to carry forward after tonight without shrinking it?",
-        "What is one tradition or ritual you hope this group keeps alive years from now?",
-        "Tell [Friend] one reason you're genuinely grateful your paths crossed when they did.",
-        "What piece of wisdom from an older relative or mentor makes more sense to you every year?",
-        "If someone inherited your best habit in friendship, what habit would they carry forward?",
-        "Between [Friend A] and [Friend B], what memory do you hope you're all still laughing about at seventy?",
-        "What season of struggle in your past turned you into gentler company for other people's pain?",
-        "Ask [Friend]: what's one promise to yourself you want to keep over the next year?",
-        "What simple ordinary moment with friends recently felt quietly unforgettable while it was happening?",
-        "Who taught you — by example, not lectures — how to make people feel welcome?",
-        "Tell [Friend] one specific gift they bring to friendships that can't be faked.",
-        "What legacy of warmth or honesty matters more to you now than titles or accolades?",
-        "If you could thank one person from an earlier chapter who doesn't know how much they helped you, who is it?",
-        "What hope do you hold for everyone sitting around this table as this year unfolds?",
-        "When life gets loud, what anchors you back to who you actually want to be?",
-        "Ask [Friend]: what's a dream of mine you genuinely enjoy rooting for?",
-        "What have you built in your character that nobody can ever take away from you?",
-        "What's one affectionate truth you rarely say out loud because everyday life moves too fast?",
-        "Looking at [Friend], what future milestone of theirs are you most excited to celebrate together?",
-        "What makes a friendship last across different life stages instead of fading out?",
-        "Before tonight wraps, what is one thing about right now you don't want to take for granted?"
-      ]
+        "id": "d06",
+        "kind": "classic",
+        "level": 3,
+        "title": "Deep Reflection",
+        "desc": "Emotional growth, grounded vulnerability, and what you want to leave behind or carry forward.",
+        "cards": [
+            "What trait did you used to see as a flaw before realizing it kept you safe?",
+            "Where are you being way harsher on yourself than you'd ever let [Friend] be?",
+            "What old coping habit are you actively unlearning right now?",
+            "How would you from three years ago react to who you are tonight?",
+            "What have you learned about patience or grace just from watching [Friend]?",
+            "What are you done apologizing for this year?",
+            "Forget everyone else's scorecard—what does a genuinely good, peaceful life look like to you?",
+            "What's one thing you're really grateful to share with [Friend] right now?",
+            "Tell the person to your right one strength in them that makes people around them feel steadier.",
+            "What growth have you noticed in [Friend A] or [Friend B] that deserves to be said out loud?",
+            "If you could leave one heavy thought at this table tonight and walk out lighter, what would it be?",
+            "What truth about yourself do you want to carry forward after tonight without shrinking it?",
+            "What tradition do you hope this group still keeps alive years from now?",
+            "Tell [Friend] one reason you're genuinely grateful your paths crossed when they did.",
+            "What advice from an elder or mentor makes more sense every year?",
+            "If someone inherited your best habit as a friend, what would it be?",
+            "What memory with [Friend A] or [Friend B] do you hope you're still laughing about at seventy?",
+            "What hard chapter in your past made you gentler with other people's struggles?",
+            "Ask [Friend]: what's one promise to yourself you want to keep over the next year?",
+            "What ordinary moment with friends recently felt unforgettable even while it was happening?",
+            "Who taught you, just by how they lived, how to make people feel welcome?",
+            "Tell [Friend] one specific gift they bring to friendships that can't be faked.",
+            "How do you want people to feel after spending time with you, way more than any title?",
+            "Who from an earlier chapter helped you way more than they probably realize?",
+            "What do you hope this year brings for everyone sitting at this table?",
+            "When life gets loud, what anchors you back to who you actually want to be?",
+            "Ask [Friend]: what's a dream of mine you genuinely enjoy rooting for?",
+            "What have you built in your character that nobody can ever take away from you?",
+            "What's something warm you think about people you love, but rarely slow down to say?",
+            "Looking at [Friend], what future milestone of theirs are you most excited to celebrate together?",
+            "What makes a friendship last across different life stages instead of fading out?",
+            "Before tonight wraps, what is one thing about right now you don't want to take for granted?"
+        ]
     },
     {
-      id: "d07", kind: "party", level: null, title: "Hot Takes",
-      desc: "Spirited everyday debates, harmless hills to die on, and unpopular opinions.",
-      cards: [
-        "Voice notes over 90 seconds: charming personal podcast or emotional hostage situation? Defend your case.",
-        "What wildly beloved restaurant, snack, or drink is coasting purely on hype?",
-        "Is splitting the bill evenly when someone ordered way more polite group harmony or quiet robbery?",
-        "What harmless everyday hill will you gladly die on even if [Friend] argues the opposite?",
-        "Reclining your seat on a short daytime flight: fair game or villain behavior?",
-        "What modern 'convenience' has secretly made everyday social life way more annoying?",
-        "Morning people vs. night owls: which group is more smug about their schedule?",
-        "Is brutal honesty usually a gift, or mostly branding for people who don't want to edit themselves?",
-        "Should [Friend] tell you immediately if your new crush gives weird vibes, or wait until asked?",
-        "What movie, series, or album does everyone call a masterpiece that left you completely unmoved?",
-        "Leaving a party with an Irish goodbye: elite consideration or rude disappearance?",
-        "Between [Friend A] and [Friend B], whose hot takes are more likely to get this whole table arguing?",
-        "Birthday dinners with 14 people at one long table: joyful celebration or logistical nightmare?",
-        "Ask [Friend] to defend an opinion about breakfast foods that will divide this room.",
-        "Leaving 47 unread text badges on your home screen: peaceful detachment or chaos goblin energy?",
-        "Are voice-to-text messages without punctuation endearing or an immediate headache?",
-        "Overhead big-light lamps in a living room after 8 p.m.: ever acceptable, yes or no?",
-        "Between [Friend A] and [Friend B], who has the bolder hot take on modern dating or friendship apps?",
-        "Ordering the exact same dish every time at your favorite spot: loyalty or wasted menu potential?",
-        "What everyday luxury is massively overpriced, and what cheap pleasure beats it every time?",
-        "Eating alone at a sit-down restaurant without scrolling on your phone: peak confidence or mildly unhinged?",
-        "Ask [Friend]: are surprise visits from close friends charming nostalgic magic or pure panic?",
-        "Watching movies at 1.25x or 1.5x speed: efficient life hack or cinema sacrilege?",
-        "Group travel itineraries: strict hour-by-hour schedule or wake up and wander with zero plan?",
-        "Snoozing an alarm four times every morning: cozy buffer or self-inflicted torture?",
-        "Is 'let's definitely grab coffee soon!' polite social glue or empty calendar clutter?",
-        "Cold pizza straight from the fridge vs. properly reheated in a skillet — pick a side and defend it.",
-        "Sharing live location permanently with close friends: comforting safety net or way too much?",
-        "Ask [Friend] which universally praised vacation destination they have zero desire to visit.",
-        "Shoes off immediately at the front door: strict law of nature or flexible suggestion?",
-        "Spoilers after a show has been out for two weeks: fair game or protect the late watchers?",
-        "Sending three separate short texts in a row vs. one clean paragraph — which side is right?"
-      ]
+        "id": "d07",
+        "kind": "party",
+        "level": null,
+        "title": "Hot Takes",
+        "desc": "Spirited everyday debates, harmless hills to die on, and unpopular opinions.",
+        "cards": [
+            "Voice notes over 90 seconds: charming podcast or hostage situation? Defend your side.",
+            "What wildly beloved restaurant, snack, or drink is coasting purely on hype?",
+            "Splitting the bill evenly when someone ordered way more: good manners or quiet robbery?",
+            "What harmless hill will you die on even if [Friend] disagrees?",
+            "Reclining your seat on a short daytime flight: fair game or villain behavior?",
+            "What modern 'convenience' has actually made life way more annoying?",
+            "Morning people vs. night owls: which group is more smug about their schedule?",
+            "Is 'brutal honesty' actually helpful, or just an excuse to be rude?",
+            "Should [Friend] tell you immediately if your new crush gives weird vibes, or wait until asked?",
+            "What movie, series, or album does everyone call a masterpiece that left you completely unmoved?",
+            "Leaving a party with an Irish goodbye: elite consideration or rude disappearance?",
+            "Between [Friend A] and [Friend B], whose hot takes are more likely to get this whole table arguing?",
+            "Birthday dinners with 14 people at one long table: joyful celebration or logistical nightmare?",
+            "Ask [Friend] to defend an opinion about breakfast foods that will divide this room.",
+            "47 unread text badges: inner peace or pure chaos?",
+            "Are voice-to-text messages without punctuation endearing or an immediate headache?",
+            "Overhead big lights in a living room after 8 PM: ever okay, or instant crime?",
+            "Between [Friend A] and [Friend B], who has the spicier take on modern dating?",
+            "Ordering the exact same dish every time at your favorite spot: loyalty or wasted menu potential?",
+            "What everyday luxury is massively overpriced, and what cheap pleasure beats it every time?",
+            "Eating alone at a restaurant with zero phone scrolling: peak confidence or mildly unhinged?",
+            "Ask [Friend]: are surprise drop-ins from close friends sweet or pure panic?",
+            "Watching movies at 1.25x or 1.5x speed: efficient life hack or cinema sacrilege?",
+            "Group trips: hour-by-hour itinerary or wake up and wing it?",
+            "Snoozing an alarm four times every morning: cozy buffer or self-inflicted torture?",
+            "Is 'let's definitely grab coffee soon!' polite social glue or empty calendar clutter?",
+            "Cold pizza straight from the fridge vs. properly reheated in a skillet — pick a side and defend it.",
+            "Sharing live location 24/7 with close friends: comforting or way too much?",
+            "Ask [Friend] which universally praised vacation destination they have zero desire to visit.",
+            "Shoes off at the front door: strict house law or optional?",
+            "Spoilers after a show has been out for two weeks: fair game or protect the late watchers?",
+            "Three rapid short texts or one clean paragraph — which side is right?"
+        ]
     },
     {
-      id: "d08", kind: "party", level: null, title: "Truth or Dare",
-      desc: "Choose Truth or Dare — spicy, candid, and built for the table.",
-      cards: [
-        { id: "d08_1", truth: "What is the pettiest reason you ever lost interest in someone—or muted a friend for a week?", dare: "Hand your phone to [Friend] and let them look at the last three photos in your camera roll—no deleting." },
-        { id: "d08_2", truth: "What is the boldest message you ever typed out in full, stared at, and deleted before sending?", dare: "Let [Friend] read your most recent sent text message out loud using dramatic movie-trailer gravitas." },
-        { id: "d08_3", truth: "Who at this table would talk their way out of trouble fastest—and who would accidentally confess first?", dare: "Hold unbroken eye contact with [Friend] for 20 seconds; first person to laugh loses." },
-        { id: "d08_4", truth: "What is your most questionable search query from the past seven days?", dare: "Open your Notes app and read the fourth note from the top verbatim without adding context." },
-        { id: "d08_5", truth: "What red flag did you knowingly ignore way too long just because the chemistry was flattering?", dare: "Deliver a 20-second award-show tribute explaining why [Friend] is an international icon." },
-        { id: "d08_6", truth: "Have you ever deep-scrolled someone's profile and panicked over almost liking a three-year-old post?", dare: "Reveal your weekly screen-time average and your #1 most-used app to the table right now." },
-        { id: "d08_7", truth: "Between [Friend A] and [Friend B], whose dating or life advice would you trust more in an emergency—and why?", dare: "Do an affectionate, spot-on impression of [Friend] walking in twenty minutes late with coffee." },
-        { id: "d08_8", truth: "What harmless white lie did you use most recently to get out of plans?", dare: "Let [Friend] choose one single emoji for you to text the 5th person in your recent messages with zero explanation." },
-        { id: "d08_9", truth: "What is something you secretly judge strangers for even though you're slightly guilty of it too?", dare: "Speak exclusively like a luxury airline captain making cabin announcements until your next turn." },
-        { id: "d08_10", truth: "What was your most dramatic internal overreaction to something that turned out to be nothing?", dare: "Play the first 10 seconds of your most-replayed song this month and defend your taste to the room." },
-        { id: "d08_11", truth: "Which opinion of yours about romance or friendship would spark the biggest debate at this table?", dare: "Keep a deadpan poker face while [Friend] has 20 seconds to make you crack a smile—no touching." },
-        { id: "d08_12", truth: "What compliment did someone give you that secretly inflated your ego for months?", dare: "Let [Friend] invent a 6-word personal slogan for you, and recite it standing up like a campaign speech." },
-        { id: "d08_13", truth: "What is the most petty, unnecessary lie you told as a kid—or recently—just to sound slightly cooler?", dare: "Let [Friend] read the titles of your last three recently played songs or podcasts out loud." },
-        { id: "d08_14", truth: "Which contact in your phone has the funniest or most cryptic nickname saved right now?", dare: "Speak in a calm radio-host voice for your next two turns without breaking character." },
-        { id: "d08_15", truth: "What's a social skill everyone thinks you have nailed that actually takes conscious effort?", dare: "Hold eye contact with [Friend] and list three genuinely specific things they're great at." },
-        { id: "d08_16", truth: "When was the last time you pretended to know a reference, band, or film just to keep nodding along?", dare: "Show the oldest photo currently sitting on your phone's camera roll (no deleting first!)." },
-        { id: "d08_17", truth: "What tiny pet peeve can instantly ruin an otherwise 10/10 hangout spot for you?", dare: "Let [Friend A] and [Friend B] ask you three rapid-fire yes/no questions you must answer within 2 seconds." },
-        { id: "d08_18", truth: "What's the longest you've ever procrastinated on a 3-minute reply — and why?", dare: "Pitch the random object closest to your left hand like a luxury commercial for 20 seconds." },
-        { id: "d08_19", truth: "What's a guilty-pleasure show, creator, or playlist you'd immediately minimize if someone walked behind your screen?", dare: "Let [Friend] check your alarm clock list and explain why you have that many alarms toggled." },
-        { id: "d08_20", truth: "If your close friends made a bingo card of your habits, what would be the free center square?", dare: "Recite the alphabet backward as far as you can in 15 seconds while the table keeps count." },
-        { id: "d08_21", truth: "What's an impulsive plan or purchase you talked yourself out of at the very last second?", dare: "Swap seats or posture styles with [Friend] and mirror their sitting vibe for one full round." },
-        { id: "d08_22", truth: "Which friend here do you think would catch you fastest if you tried to tell a bluff?", dare: "Open your calculator history or weather app cities list and explain every city saved there." },
-        { id: "d08_23", truth: "What's a childhood belief or misunderstanding you held onto embarrassingly late in life?", dare: "Give a 15-second acceptance speech thanking everyone at this table for a completely made-up award." },
-        { id: "d08_24", truth: "What's one harmless thing you judge menus, cafés, or apartments on within ten seconds?", dare: "Let [Friend] choose a word you are banned from saying for the next three cards (slip = bonus truth)." },
-        { id: "d08_25", truth: "When was the last time you re-read an old message thread just because it made you smile?", dare: "Without looking at a clock, close your eyes and say 'stop' at exactly 12 seconds — table times you!" },
-        { id: "d08_26", truth: "Have you ever accidentally liked, viewed, or followed someone while snooping—and what was your panicked cover-up?", dare: "Show the table your latest saved bookmark or screenshot (skip work/private banking, pick the next one)." },
-        { id: "d08_27", truth: "If this table started a small business together, what role should nobody ever put you in charge of?", dare: "Deliver a deadpan weather forecast predicting the emotional vibe of the rest of tonight." },
-        { id: "d08_28", truth: "What's a trend you swore you'd never try and then quietly adopted six months later?", dare: "Compliment everyone at the table in one continuous breath before 20 seconds run out." },
-        { id: "d08_29", truth: "Who in your life knows your most unfiltered internal monologue?", dare: "Tell two plausible mini-stories and one bluff in 30 seconds — see if [Friend] spots the bluff!" },
-        { id: "d08_30", truth: "What's something small you still feel a tiny bit smug about pulling off?", dare: "Read the last non-private reminder or to-do item you checked off on your phone." },
-        { id: "d08_31", truth: "What advice do you give other people brilliantly while struggling to follow it yourself?", dare: "Do a dramatic 15-second movie-trailer intro for the story of how this group met." },
-        { id: "d08_32", truth: "What's one thing tonight has reminded you that you want more of in your week?", dare: "Let [Friend] pick an emoji and recreate its exact facial expression for a table vote out of 10." },
-        { id: "d08_33", truth: "Who was your most unexpected crush—someone your close friends would never have guessed?", dare: "Send a voice note to the last person you texted saying only, 'Okay wait, I just thought of something hilarious,' and don't explain for 10 minutes." },
-        { id: "d08_34", truth: "What is an instant 'ick' that can kill your attraction to someone in under five seconds?", dare: "Let [Friend] pick a song and lip-sync the chorus directly to them with full eye contact—zero breaking character." },
-        { id: "d08_35", truth: "Between [Friend A] and [Friend B], who do you think is more dangerous when they actually try to flirt—and why?", dare: "Let [Friend] write a 5-word bio for your dating profile (or Instagram) and read it out loud like you're genuinely pitching yourself." },
-        { id: "d08_36", truth: "What's a romantic or flirty signal someone sent you that completely flew over your head until months later?", dare: "Compliment [Friend] in the smoothest, most overly dramatic rom-com confession tone you can pull off." },
-        { id: "d08_37", truth: "Have you ever stayed up way too late texting someone you knew was mildly bad news? Give the short version.", dare: "Switch phones face-down with [Friend] for the next two rounds—if either phone buzzes, the other person gets to read the sender's name out loud." },
-        { id: "d08_38", truth: "Who is someone you currently have muted, archived, or restricted—and what finally earned them that spot?", dare: "Open your Instagram, TikTok, or YouTube search bar and read the top 3 recent searches out loud with zero excuses." },
-        { id: "d08_39", truth: "What's the pettiest thing you've ever done after a breakup, situationship, or friendship fallout?", dare: "Let [Friend] look at your 'Favorites' photo album—or, if you pass, let them read the last 3 messages in your most active group chat." },
-        { id: "d08_40", truth: "Between [Friend A] and [Friend B], who would you least want reading your unfiltered Notes app at 2 AM?", dare: "Text a friend not at this table 'Be honest—on a scale of 1 to 10, how chaotic am I?' and read their reply aloud when it lands." },
-        { id: "d08_41", truth: "What is a secret rule or test you've quietly used on someone you were dating before trusting them?", dare: "Hand your phone to [Friend] for 20 seconds to pick any photo from this year that you have to explain the full, unedited backstory behind." },
-        { id: "d08_42", truth: "What's the biggest lie you told your parents (or an ex) that you've still never been caught for?", dare: "Let [Friend A] and [Friend B] co-write a completely harmless but cryptic 4-word text to your 3rd most recent chat (excluding family/work)." },
-        { id: "d08_43", truth: "What's a relationship or situationship you stayed in purely because you liked the version of yourself they saw?", dare: "Look around the table and rank the three people most likely to survive a toxic situationship intact—and defend your #1 and last place." },
-        { id: "d08_44", truth: "Have you ever caught feelings for a friend—or realized a friend had feelings for you—and pretended not to notice?", dare: "Answer [Friend]'s single spiciest yes-or-no question on the spot; if you hesitate longer than 3 seconds, you have to explain the full story." },
-        { id: "d08_45", truth: "What's the boldest move you've ever made on someone—or the boldest move you still regret not making?", dare: "Reveal the exact name of the last person you stalked online (or typed into a search bar) without giving yourself time to pick a safer answer." },
-        { id: "d08_46", truth: "What is your most toxic trait in dating or close friendships that you're actually self-aware enough to admit tonight?", dare: "Let the table vote on one truth you dodged earlier tonight (or a fresh one they invent right now), and answer it completely unfiltered." },
-        { id: "d08_47", truth: "If everyone at this table had to read one unspoken thought you've had about your love life this year, what would shock them most?", dare: "Pick [Friend] and trade one unfiltered confession neither of you has told the rest of the room yet." },
-        { id: "d08_48", truth: "Who at this table—if everyone were single and slightly reckless—would you have the most dangerous chemistry with?", dare: "Lean in and whisper the boldest compliment you'd never say out loud directly into [Friend]'s ear—nobody else gets to hear it.", adult: true },
-        { id: "d08_49", truth: "What's the fastest someone has ever turned you on purely through conversation or body language?", dare: "Sit close enough to [Friend] that your knees touch, lock eyes, and hold their hand until the next card is dealt.", adult: true },
-        { id: "d08_50", truth: "Have you ever hooked up with someone you knew you'd have to hide from this exact friend group? Give the unedited short version.", dare: "Let [Friend] trace a single word on the back of your neck or forearm with one finger—if you guess it wrong, you owe the table a bonus truth.", adult: true },
-        { id: "d08_51", truth: "Between [Friend A] and [Friend B], who do you think is secretly wilder behind closed doors than their daytime reputation lets on?", dare: "Give [Friend] a slow 15-second neck or shoulder massage while holding a completely deadpan face.", adult: true },
-        { id: "d08_52", truth: "What subtle move or physical detail makes you immediately lose your composure around someone you're into?", dare: "Sit on [Friend]'s lap (or share one seat with them) until your next turn comes back around.", adult: true },
-        { id: "d08_53", truth: "What's a kink, fantasy, or bedroom dynamic you're genuinely into—or dying to try—that almost nobody here would guess?", dare: "Run an ice cube (or a cold glass) slowly along [Friend]'s wrist or collarbone for 10 seconds without breaking eye contact.", adult: true },
-        { id: "d08_54", truth: "Describe the best—or most unexpectedly chaotic—hookup you've ever had without naming names (unless the table guesses right).", dare: "Kiss [Friend] wherever they choose (hand, cheek, neck, or lips—they set the boundary) for three full seconds.", adult: true },
-        { id: "d08_55", truth: "What's the riskiest place you've ever hooked up or fooled around where you came dangerously close to getting caught?", dare: "Give [Friend] a 15-second lap dance to whatever track the rest of the table picks right now.", adult: true },
-        { id: "d08_56", truth: "Have you ever faked it, bolted first thing the next morning, or texted an ex purely for a 2 AM hookup? Confess the worst one.", dare: "Take off one item of clothing or accessory (jacket, belt, shoes, watch, or bolder—your call) and leave it in the middle of the table until the round ends.", adult: true },
-        { id: "d08_57", truth: "If you had one no-strings-attached night with someone you've already met in real life (not an ex), who popped into your head before you finished reading this?", dare: "Let [Friend] whisper an explicit or audacious scenario in your ear—rate how down you'd be from 1 to 10 out loud without telling the room what they said.", adult: true },
-        { id: "d08_58", truth: "What's the hottest text, voice note, or late-night message you've ever sent—or received—that you still think about?", dare: "Lean in close and leave a lipstick mark (or lingering kiss) on [Friend]'s cheek, jaw, or collarbone—they pick the spot.", adult: true },
-        { id: "d08_59", truth: "Are you more dominant, submissive, or a switch behind closed doors—and what's a dead giveaway people miss?", dare: "Let [Friend] blindfold you (or keep your eyes closed) and hold your chin up for 10 seconds while they whisper one dare or secret only you hear.", adult: true },
-        { id: "d08_60", truth: "What's the shortest amount of time between meeting someone for the first time and ending up in bed with them?", dare: "Straddle [Friend]'s lap (or pull them right against your side) and hold unbroken eye contact for 20 seconds—first to look away owes a truth.", adult: true },
-        { id: "d08_61", truth: "What's one thing a partner did in bed that instantly made you think 'oh, I'm in trouble'?", dare: "Demonstrate your go-to kiss-or-seduction move on the back of [Friend]'s hand like you're auditioning for an R-rated film.", adult: true },
-        { id: "d08_62", truth: "Have you ever had a dream about someone at this table—or someone strictly off-limits—that made seeing them the next day awkward?", dare: "Let [Friend] take your phone and send one spicy or flirty emoji to whoever you both agree is fair game—or take a double dare from the table.", adult: true },
-        { id: "d08_63", truth: "Between [Friend A] and [Friend B], who do you think is more likely to have a secret wild streak nobody has heard the full story of?", dare: "Trace slowly down [Friend]'s arm from shoulder to fingertips while telling them, in one low sentence, what makes them dangerously attractive.", adult: true },
-        { id: "d08_64", truth: "What's one explicit question you've been dying to ask someone at this table tonight—ask them right now, and you both have to answer.", dare: "Play a 5-second game of chicken with [Friend]—lean in face-to-face until someone flinches (or doesn't).", adult: true }
-      ]
+        "id": "d08",
+        "kind": "party",
+        "level": null,
+        "title": "Truth or Dare",
+        "desc": "Choose Truth or Dare — spicy, candid, and built for the table.",
+        "cards": [
+            {
+                "id": "d08_1",
+                "truth": "What is the pettiest reason you ever lost interest in someone—or muted a friend for a week?",
+                "dare": "Let [Friend] see the last three photos in your camera roll—no deleting."
+            },
+            {
+                "id": "d08_2",
+                "truth": "What's the boldest text you typed out, stared at, and deleted before sending?",
+                "dare": "Let [Friend] read your last sent text out loud in a dramatic movie-trailer voice."
+            },
+            {
+                "id": "d08_3",
+                "truth": "Who at this table would talk their way out of trouble fastest—and who would accidentally confess first?",
+                "dare": "Hold unbroken eye contact with [Friend] for 20 seconds; first person to laugh loses."
+            },
+            {
+                "id": "d08_4",
+                "truth": "What is your most questionable search query from the past seven days?",
+                "dare": "Open your Notes app and read the fourth note from the top—zero context."
+            },
+            {
+                "id": "d08_5",
+                "truth": "What red flag did you knowingly ignore way too long just because the chemistry was flattering?",
+                "dare": "Deliver a 20-second award-show tribute explaining why [Friend] is an international icon."
+            },
+            {
+                "id": "d08_6",
+                "truth": "Have you ever deep-scrolled someone's profile and panicked over nearly liking a 3-year-old post?",
+                "dare": "Reveal your weekly screen-time average and your #1 most-used app to the table right now."
+            },
+            {
+                "id": "d08_7",
+                "truth": "Between [Friend A] and [Friend B], whose life advice do you trust more in an emergency—and why?",
+                "dare": "Do your best impression of [Friend] walking in 20 minutes late with coffee."
+            },
+            {
+                "id": "d08_8",
+                "truth": "What harmless white lie did you use most recently to get out of plans?",
+                "dare": "Let [Friend] pick one emoji to text the 5th person in your recent chats—no context."
+            },
+            {
+                "id": "d08_9",
+                "truth": "What is something you secretly judge strangers for even though you're slightly guilty of it too?",
+                "dare": "Talk like an airline captain making cabin announcements until your next turn."
+            },
+            {
+                "id": "d08_10",
+                "truth": "What was your most dramatic internal overreaction to something that turned out to be nothing?",
+                "dare": "Play 10 seconds of your most-replayed song this month and defend it to the room."
+            },
+            {
+                "id": "d08_11",
+                "truth": "Which opinion of yours about romance or friendship would spark the biggest debate at this table?",
+                "dare": "Keep a poker face while [Friend] has 20 seconds to make you smile—no touching."
+            },
+            {
+                "id": "d08_12",
+                "truth": "What compliment did someone give you that secretly inflated your ego for months?",
+                "dare": "Let [Friend] write a 6-word slogan for you, then deliver it standing up like a campaign speech."
+            },
+            {
+                "id": "d08_13",
+                "truth": "What's the pettiest lie you've ever told just to sound slightly cooler?",
+                "dare": "Let [Friend] read your last three played songs or podcasts out loud."
+            },
+            {
+                "id": "d08_14",
+                "truth": "Which contact in your phone has the funniest or most cryptic nickname saved right now?",
+                "dare": "Speak in a calm radio-host voice for your next two turns without breaking character."
+            },
+            {
+                "id": "d08_15",
+                "truth": "What's a social skill everyone thinks you have nailed that actually takes conscious effort?",
+                "dare": "Hold eye contact with [Friend] and list three genuinely specific things they're great at."
+            },
+            {
+                "id": "d08_16",
+                "truth": "When did you last pretend to know a movie, band, or reference just to nod along?",
+                "dare": "Show the oldest photo currently sitting on your phone's camera roll (no deleting first!)."
+            },
+            {
+                "id": "d08_17",
+                "truth": "What tiny pet peeve can instantly ruin an otherwise 10/10 hangout spot for you?",
+                "dare": "Let [Friend A] and [Friend B] fire three yes/no questions at you—2 seconds to answer each."
+            },
+            {
+                "id": "d08_18",
+                "truth": "What's the longest you've ever procrastinated on a 3-minute reply — and why?",
+                "dare": "Pitch the random object closest to your left hand like a luxury commercial for 20 seconds."
+            },
+            {
+                "id": "d08_19",
+                "truth": "What guilty-pleasure show or creator would you instantly hide if someone walked by?",
+                "dare": "Show [Friend] your alarm list and explain why you have that many set."
+            },
+            {
+                "id": "d08_20",
+                "truth": "If your close friends made a bingo card of your habits, what would be the free center square?",
+                "dare": "Recite the alphabet backward as far as you can in 15 seconds while the table keeps count."
+            },
+            {
+                "id": "d08_21",
+                "truth": "What's an impulsive plan or purchase you talked yourself out of at the very last second?",
+                "dare": "Swap seats or posture styles with [Friend] and mirror their sitting vibe for one full round."
+            },
+            {
+                "id": "d08_22",
+                "truth": "Which friend here do you think would catch you fastest if you tried to tell a bluff?",
+                "dare": "Open your calculator history or weather app cities list and explain every city saved there."
+            },
+            {
+                "id": "d08_23",
+                "truth": "What's a childhood belief or misunderstanding you held onto embarrassingly late in life?",
+                "dare": "Give a 15-second acceptance speech thanking everyone here for a completely made-up award."
+            },
+            {
+                "id": "d08_24",
+                "truth": "What's one harmless thing you judge menus, cafés, or apartments on within ten seconds?",
+                "dare": "Let [Friend] ban one common word for you for the next three cards—slip up and owe a truth."
+            },
+            {
+                "id": "d08_25",
+                "truth": "When was the last time you re-read an old message thread just because it made you smile?",
+                "dare": "Close your eyes and say 'stop' at exactly 12 seconds while the table times you."
+            },
+            {
+                "id": "d08_26",
+                "truth": "Have you ever accidentally liked or followed someone while snooping? What was your cover-up?",
+                "dare": "Show the table your latest screenshot (skip anything private and use the next one)."
+            },
+            {
+                "id": "d08_27",
+                "truth": "If this table started a small business together, what role should nobody ever put you in charge of?",
+                "dare": "Deliver a deadpan weather forecast predicting the vibe of the rest of tonight."
+            },
+            {
+                "id": "d08_28",
+                "truth": "What's a trend you swore you'd never try and then quietly adopted six months later?",
+                "dare": "Compliment everyone at the table in one continuous breath before 20 seconds run out."
+            },
+            {
+                "id": "d08_29",
+                "truth": "Who in your life knows your most unfiltered internal monologue?",
+                "dare": "Tell two true mini-stories and one bluff in 30 seconds — see if [Friend] spots the bluff!"
+            },
+            {
+                "id": "d08_30",
+                "truth": "What's something small you still feel a tiny bit smug about pulling off?",
+                "dare": "Read the last non-private reminder or to-do item you checked off on your phone."
+            },
+            {
+                "id": "d08_31",
+                "truth": "What advice do you give other people brilliantly while struggling to follow it yourself?",
+                "dare": "Do a dramatic 15-second movie-trailer intro for the story of how this group met."
+            },
+            {
+                "id": "d08_32",
+                "truth": "What's one thing tonight has reminded you that you want more of in your week?",
+                "dare": "Let [Friend] pick an emoji and recreate its exact face for a table vote out of 10."
+            },
+            {
+                "id": "d08_33",
+                "truth": "Who was your most unexpected crush—someone your close friends would never have guessed?",
+                "dare": "Send a voice note to your last text saying only, 'Wait, I just thought of something hilarious,' and don't explain for 10 minutes."
+            },
+            {
+                "id": "d08_34",
+                "truth": "What is an instant 'ick' that can kill your attraction to someone in under five seconds?",
+                "dare": "Let [Friend] pick a song and lip-sync the chorus straight to them with full eye contact—don't break character."
+            },
+            {
+                "id": "d08_35",
+                "truth": "Between [Friend A] and [Friend B], who's more dangerous when they actually try to flirt?",
+                "dare": "Let [Friend] write a 5-word dating bio for you and read it aloud like a real pitch."
+            },
+            {
+                "id": "d08_36",
+                "truth": "What flirty signal completely flew over your head until months later?",
+                "dare": "Compliment [Friend] like you're delivering the big confession in a rom-com."
+            },
+            {
+                "id": "d08_37",
+                "truth": "Have you ever stayed up way too late texting someone you knew was bad news? Give the short version.",
+                "dare": "Swap phones face-down with [Friend] for two rounds—if one buzzes, the other reads the sender's name aloud."
+            },
+            {
+                "id": "d08_38",
+                "truth": "Who is someone you currently have muted, archived, or restricted—and what earned them that spot?",
+                "dare": "Read the top 3 recent searches from your Instagram, TikTok, or YouTube out loud—no excuses."
+            },
+            {
+                "id": "d08_39",
+                "truth": "What's the pettiest thing you've ever done after a breakup, situationship, or friendship fallout?",
+                "dare": "Let [Friend] peek at your Favorites album—or read the last 3 messages in your top group chat."
+            },
+            {
+                "id": "d08_40",
+                "truth": "Between [Friend A] and [Friend B], who would you least want reading your unfiltered Notes app at 2 AM?",
+                "dare": "Text a friend not here: 'Be honest, 1 to 10, how chaotic am I?' and read their reply aloud."
+            },
+            {
+                "id": "d08_41",
+                "truth": "What quiet test have you used on someone you were dating before trusting them?",
+                "dare": "Let [Friend] pick any photo from this year on your phone—you have to give the full backstory."
+            },
+            {
+                "id": "d08_42",
+                "truth": "What's the biggest lie you told your parents (or an ex) that you've still never been caught for?",
+                "dare": "Let [Friend A] and [Friend B] write a harmless, cryptic 4-word text to your 3rd recent chat (no family/work)."
+            },
+            {
+                "id": "d08_43",
+                "truth": "What's a relationship or situationship you stayed in purely because you liked who you were around them?",
+                "dare": "Rank the top 3 people here most likely to survive a messy situationship—and defend your #1 and last."
+            },
+            {
+                "id": "d08_44",
+                "truth": "Have you ever caught feelings for a friend—or noticed a friend caught them for you—and pretended not to see?",
+                "dare": "Answer [Friend]'s spiciest yes-or-no question on the spot—hesitate over 3 seconds and you owe the full story."
+            },
+            {
+                "id": "d08_45",
+                "truth": "What's the boldest move you've ever made on someone—or the one you still regret not making?",
+                "dare": "Name the last person you searched online—first honest answer, no picking a safer one."
+            },
+            {
+                "id": "d08_46",
+                "truth": "What's your most toxic dating or friendship habit that you're actually self-aware about?",
+                "dare": "Let the table pick one truth you dodged—or invent a fresh one—and answer it unfiltered."
+            },
+            {
+                "id": "d08_47",
+                "truth": "What unspoken thought about your love life this year would shock this table most?",
+                "dare": "Pick [Friend] and trade one unfiltered confession neither of you has told the rest of the room yet."
+            },
+            {
+                "id": "d08_48",
+                "truth": "If everyone here were single and slightly reckless, who would you have the wildest chemistry with?",
+                "dare": "Whisper a bold compliment into [Friend]'s ear that you'd never say out loud—nobody else hears it.",
+                "adult": true
+            },
+            {
+                "id": "d08_49",
+                "truth": "What's the fastest someone has ever turned you on purely through conversation or body language?",
+                "dare": "Sit close enough to [Friend] that your knees touch, lock eyes, and hold their hand until the next card is dealt.",
+                "adult": true
+            },
+            {
+                "id": "d08_50",
+                "truth": "Have you ever hooked up with someone you had to hide from this group? Give the short version.",
+                "dare": "Let [Friend] trace one word on your neck or forearm—guess wrong and you owe a bonus truth.",
+                "adult": true
+            },
+            {
+                "id": "d08_51",
+                "truth": "Between [Friend A] and [Friend B], who's secretly wilder behind closed doors than people think?",
+                "dare": "Give [Friend] a slow 15-second neck or shoulder massage while holding a completely deadpan face.",
+                "adult": true
+            },
+            {
+                "id": "d08_52",
+                "truth": "What subtle move makes you immediately lose your composure around someone you're into?",
+                "dare": "Sit on [Friend]'s lap (or share one seat with them) until your next turn comes back around.",
+                "adult": true
+            },
+            {
+                "id": "d08_53",
+                "truth": "What fantasy or bedroom dynamic are you secretly into—or dying to try—that nobody here would guess?",
+                "dare": "Run an ice cube (or a cold glass) slowly along [Friend]'s wrist or collarbone for 10 seconds without breaking eye contact.",
+                "adult": true
+            },
+            {
+                "id": "d08_54",
+                "truth": "Describe your best or most chaotic hookup without naming names.",
+                "dare": "Kiss [Friend] wherever they choose (hand, cheek, neck, or lips) for three full seconds.",
+                "adult": true
+            },
+            {
+                "id": "d08_55",
+                "truth": "What's the riskiest place you've ever hooked up or fooled around where you almost got caught?",
+                "dare": "Give [Friend] a 15-second lap dance to whatever track the rest of the table picks right now.",
+                "adult": true
+            },
+            {
+                "id": "d08_56",
+                "truth": "Have you ever faked it, snuck out by sunrise, or texted an ex at 2 AM? Confess the worst one.",
+                "dare": "Take off one item of clothing or accessory (your call how bold) and put it on the table until the round ends.",
+                "adult": true
+            },
+            {
+                "id": "d08_57",
+                "truth": "One no-strings night with someone you know (not an ex)—who popped into your head first?",
+                "dare": "Let [Friend] whisper a bold scenario in your ear—rate it 1 to 10 out loud without telling the room.",
+                "adult": true
+            },
+            {
+                "id": "d08_58",
+                "truth": "What's the hottest text, voice note, or late-night message you've ever sent or received?",
+                "dare": "Leave a lingering kiss on [Friend]'s cheek, jaw, or collarbone—they pick the spot.",
+                "adult": true
+            },
+            {
+                "id": "d08_59",
+                "truth": "Are you more dominant, submissive, or a switch behind closed doors—and what's a giveaway people miss?",
+                "dare": "Close your eyes while [Friend] holds your chin up for 10 seconds and whispers a secret only you hear.",
+                "adult": true
+            },
+            {
+                "id": "d08_60",
+                "truth": "What's the shortest time between meeting someone and ending up in bed with them?",
+                "dare": "Pull [Friend] right against your side (or sit on their lap) and hold eye contact for 20 seconds—first to look away owes a truth.",
+                "adult": true
+            },
+            {
+                "id": "d08_61",
+                "truth": "What's one thing a partner did in bed that instantly made you think 'oh, I'm in trouble'?",
+                "dare": "Show your go-to kiss or seduction move on the back of [Friend]'s hand like you're auditioning for an R-rated film.",
+                "adult": true
+            },
+            {
+                "id": "d08_62",
+                "truth": "Have you ever had a dream about someone here—or someone off-limits—that made seeing them next day awkward?",
+                "dare": "Let [Friend] send one flirty emoji from your phone to someone you both agree is fair game—or take a double dare.",
+                "adult": true
+            },
+            {
+                "id": "d08_63",
+                "truth": "Between [Friend A] and [Friend B], who's more likely to have a secret wild streak nobody knows about?",
+                "dare": "Trace slowly down [Friend]'s arm while telling them, in one low sentence, what makes them attractive.",
+                "adult": true
+            },
+            {
+                "id": "d08_64",
+                "truth": "Ask someone here one explicit question you've been dying to know—and you both have to answer.",
+                "dare": "Play a 5-second game of chicken with [Friend]—lean in face-to-face until someone flinches (or doesn't).",
+                "adult": true
+            }
+        ]
     },
     {
-      id: "d09", kind: "party", level: null, title: "The Mind Reader",
-      desc: "Lock in a secret answer, guess what your friend picked, and face the stakes.",
-      cards: [
-        "[Friend] locks in the exact app they open first when waking up. Can you read their mind?",
-        "[Friend] locks in their ultimate comfort meal after a chaotic day. Guess what they picked!",
-        "[Friend] locks in the one city or country they'd fly to tomorrow on a free ticket. Guess it!",
-        "[Friend] locks in their #1 everyday pet peeve in public places. Read their mind!",
-        "[Friend] locks in their go-to cafe, bubble tea, or late-night drink order. Nail it!",
-        "[Friend] locks in the movie or show they could rewatch endlessly without getting tired. Guess it!",
-        "[Friend] locks in the household chore they procrastinate on the longest. Guess it!",
-        "[Friend] locks in their go-to karaoke or car-singalong track. Can the table guess it?",
-        "[Friend] locks in one single word that describes their current week. Read their mind!",
-        "[Friend] locks in the fictional world or superpower they would pick without hesitation. Guess it!",
-        "[Friend] locks in the celebrity or icon they'd invite to this exact table tonight. Guess who!",
-        "[Friend] locks in the purchase under $50 they never regret spending money on. Guess it!",
-        "[Friend] silently picks their #1 late-night snack craving at midnight. Guess it!",
-        "[Friend] silently locks in whether they prefer mountains, ocean coast, or neon city nights. Guess!",
-        "[Friend] silently picks the fictional universe they'd survive best in. Table guesses!",
-        "[Friend] silently locks in their favorite season and exact ideal outdoor temperature. Closest wins!",
-        "[Friend] silently picks the app they'd keep if they had to delete all entertainment apps except one. Guess!",
-        "[Friend] silently locks in the first big purchase they'd make after winning $50,000. Guess it!",
-        "[Friend] silently picks their childhood dream job at age eight. Can the table guess it?",
-        "[Friend] silently locks in their biggest green flag in any new person they meet. Guess it!",
-        "[Friend] silently picks sweet breakfast vs. savory breakfast — and their exact go-to order. Guess!",
-        "[Friend] silently locks in which chore at home they actually find oddly relaxing. Guess it!",
-        "[Friend] silently picks the concert or live event they'd time-travel to witness. Table guesses!",
-        "[Friend] silently locks in whether they'd rather be 20 minutes early or 3 minutes late. Reveal!",
-        "[Friend] silently picks their favorite ice-cream or gelato flavor combo. Closest guess scores!",
-        "[Friend] silently locks in the animal that best matches their energy on a Monday morning. Guess!",
-        "[Friend] silently picks window seat, aisle seat, or front-seat navigator on a long trip. Reveal!",
-        "[Friend] silently locks in one everyday sound they find deeply satisfying. Table gets one shot each!",
-        "[Friend] silently picks the person at this table most likely to talk them into a spontaneous trip. Reveal!",
-        "[Friend] silently locks in their top comfort beverage hot or iced. Exact order wins bonus points!",
-        "[Friend] silently picks a language or instrument they've always wished they spoke or played. Guess!",
-        "[Friend] silently locks in how many unread emails or texts are on their phone right now. Closest wins!"
-      ]
+        "id": "d09",
+        "kind": "party",
+        "level": null,
+        "title": "The Mind Reader",
+        "desc": "Lock in a secret answer, guess what your friend picked, and face the stakes.",
+        "cards": [
+            "[Friend] locks in the first app they open after waking up. Can you read their mind?",
+            "[Friend] locks in their ultimate comfort meal after a rough day. Guess what they picked!",
+            "[Friend] locks in the one city or country they'd fly to tomorrow on a free ticket. Guess it!",
+            "[Friend] locks in their #1 pet peeve in public places. Read their mind!",
+            "[Friend] locks in their go-to café, bubble tea, or late-night drink order. Nail it!",
+            "[Friend] locks in the movie or show they could rewatch forever. Guess it!",
+            "[Friend] locks in the household chore they procrastinate on the longest. Guess it!",
+            "[Friend] locks in their go-to karaoke or car-singalong track. Can the table guess it?",
+            "[Friend] locks in one word that sums up their week so far. Read their mind!",
+            "[Friend] locks in the fictional world or superpower they'd pick without hesitating. Guess it!",
+            "[Friend] locks in the celebrity or icon they'd invite to this table tonight. Guess who!",
+            "[Friend] locks in the purchase under $50 they never regret. Guess it!",
+            "[Friend] silently picks their #1 midnight snack craving. Guess it!",
+            "[Friend] silently locks in: mountains, beach, or city nights. Guess!",
+            "[Friend] silently picks the fictional universe they'd survive best in. Table guesses!",
+            "[Friend] silently locks in their favorite season and ideal temperature. Closest wins!",
+            "[Friend] silently picks the one entertainment app they'd keep if all others disappeared. Guess!",
+            "[Friend] silently locks in their first big purchase after winning $50,000. Guess it!",
+            "[Friend] silently picks their childhood dream job at age eight. Can the table guess it?",
+            "[Friend] silently locks in their biggest green flag in someone new. Guess it!",
+            "[Friend] silently picks sweet or savory breakfast — plus their exact go-to order. Guess!",
+            "[Friend] silently locks in one chore at home they actually find relaxing. Guess it!",
+            "[Friend] silently picks the concert or live event they'd time-travel to see. Table guesses!",
+            "[Friend] silently locks in: 20 minutes early or 3 minutes late. Reveal!",
+            "[Friend] silently picks their favorite ice-cream or gelato flavor combo. Closest wins!",
+            "[Friend] silently locks in the animal that matches their Monday-morning energy. Guess!",
+            "[Friend] silently picks window seat, aisle seat, or front-seat DJ on a long trip. Reveal!",
+            "[Friend] silently locks in one everyday sound they find deeply satisfying. One guess each!",
+            "[Friend] silently picks who here could best talk them into a spontaneous trip. Reveal!",
+            "[Friend] silently locks in their top comfort drink, hot or iced. Exact order wins bonus points!",
+            "[Friend] silently picks a language or instrument they wish they knew. Guess!",
+            "[Friend] silently locks in how many unread emails or texts are on their phone right now. Closest wins!"
+        ]
     },
     {
-      id: "d10", kind: "party", level: null, title: "Fill-in-the-Blank",
-      desc: "Fast sentence starters that unlock unexpected honesty.",
-      cards: [
-        "The fastest way to win me over in five minutes is ______.",
-        "People assume I'm chill about it, yet I'm secretly super particular about ______.",
-        "My most predictable habit in group chats is ______.",
-        "I feel unreasonably rich every single time I ______.",
-        "At 1:30 AM my brain loves replaying ______.",
-        "If my personality came with a care label, the first line would say: ______.",
-        "The best money I spent in the last six months went toward ______.",
-        "One thing [Friend] pulls off effortlessly that I genuinely admire is ______.",
-        "I instantly lose patience whenever someone ______.",
-        "Right now, the version of myself I'm growing into cares way less about ______.",
-        "The quickest way to make [Friend] burst out laughing is ______.",
-        "Something I rarely brag about—even though I earned it—is ______.",
-        "A compliment I rarely believe on the first try is that I'm ______.",
-        "The fastest way for a great conversation to lose me is when someone starts ______.",
-        "If my closest friends wrote a warning label for me, it would say 'May suddenly ______.'",
-        "If a personal theme song played every time I walked into a room late, it would be ______.",
-        "When I really care about someone, my default way of showing it is ______.",
-        "An ordinary moment that reliably resets my nervous system is ______.",
-        "People think I'm calm when I'm actually quietly thinking about ______.",
-        "One quality in [Friend] that always makes the table better is ______.",
-        "A rule I made for myself recently that has genuinely improved my life is ______.",
-        "If I didn't have to be practical for the next six months, I would spend my days ______.",
-        "The version of myself I like best shows up whenever I'm ______.",
-        "A tiny habit in strangers that immediately makes me root for them is ______.",
-        "My favorite unspoken ritual in close friendships is ______.",
-        "The quickest way to tell I'm genuinely comfortable at your house is when I ______.",
-        "When life gets overwhelming, the first comfort I reach for is ______.",
-        "Between [Friend A] and [Friend B], one thing they both make look easy is ______.",
-        "A quiet ambition I haven't talked much about yet is ______.",
-        "I feel most genuinely understood when someone remembers that I ______.",
-        "One boundary I'm proud of holding lately is saying no to ______.",
-        "Walking away from tonight, one feeling I'm grateful for is ______."
-      ]
+        "id": "d10",
+        "kind": "party",
+        "level": null,
+        "title": "Fill-in-the-Blank",
+        "desc": "Fast sentence starters that unlock unexpected honesty.",
+        "cards": [
+            "The fastest way to win me over in five minutes is ______.",
+            "People think I'm chill about it, but I'm secretly super picky about ______.",
+            "My most predictable habit in group chats is ______.",
+            "I feel unreasonably rich every single time I ______.",
+            "At 1:30 AM my brain loves replaying ______.",
+            "If my personality came with a care label, the first line would say: ______.",
+            "The best money I spent in the last six months went toward ______.",
+            "One thing [Friend] pulls off effortlessly that I genuinely admire is ______.",
+            "I instantly lose patience whenever someone ______.",
+            "Right now, the version of myself I'm growing into cares way less about ______.",
+            "The quickest way to make [Friend] burst out laughing is ______.",
+            "Something I rarely brag about—even though I earned it—is ______.",
+            "A compliment I rarely believe on the first try is that I'm ______.",
+            "A good conversation instantly loses me when someone starts ______.",
+            "If my closest friends wrote a warning label for me, it would say 'May suddenly ______.'",
+            "If a theme song played every time I walked into a room late, it would be ______.",
+            "When I really care about someone, my default way of showing it is ______.",
+            "A simple everyday moment that instantly calms me down is ______.",
+            "People think I'm calm when I'm actually quietly thinking about ______.",
+            "One quality in [Friend] that always makes the table better is ______.",
+            "A rule I made for myself recently that genuinely improved my life is ______.",
+            "If I didn't have to be practical for six months, I would spend my days ______.",
+            "The version of myself I like best shows up whenever I'm ______.",
+            "A tiny habit in strangers that immediately makes me root for them is ______.",
+            "My favorite unspoken ritual in close friendships is ______.",
+            "You know I'm truly comfortable at your place when I ______.",
+            "When life gets overwhelming, the first comfort I reach for is ______.",
+            "Between [Friend A] and [Friend B], one thing they both make look easy is ______.",
+            "A quiet ambition I haven't talked much about yet is ______.",
+            "I feel most understood when someone remembers that I ______.",
+            "One boundary I'm proud of holding lately is saying no to ______.",
+            "Walking away from tonight, one feeling I'm grateful for is ______."
+        ]
     },
     {
-      id: "d11", kind: "party", level: null, title: "Table Vote",
-      desc: "Point, vote, or lock in secret ballots on who fits the prompt best.",
-      cards: [
-        "Who at this table is most likely to accidentally go viral for doing something completely ordinary?",
-        "Who would you trust with the Aux, the itinerary, AND the group budget on a 5-day trip?",
-        "Who gives the wisest relationship advice—and then boldly ignores their own rules?",
-        "Who is most likely to text '5 mins away!' while still choosing an outfit?",
-        "Who here would last longest on a social-strategy reality show purely on charm?",
-        "Who is most likely to befriend a total stranger in line and learn their entire life story?",
-        "Who has the least convincing poker face when something sketchy happens across the room?",
-        "Who is the very first person you'd call at 2:30 AM if your car broke down in the rain?",
-        "Who is most likely to vanish for two weeks and return obsessed with an obscure new hobby?",
-        "Who at this table is secretly the biggest softie underneath their composed exterior?",
-        "Who is most likely to turn a quiet Tuesday dinner into an unforgettable midnight story?",
-        "Who here always remembers the tiny details everyone else forgot you mentioned?",
-        "Who at this table would accidentally join a cult for 45 minutes just because the snacks and vibes were polite?",
-        "Who here is most likely to win an argument using calm, devastatingly specific receipts from 2023?",
-        "Who at the table would you trust most to house-sit your plants, pets, and prized possessions for a month?",
-        "Who here is most likely to turn a quick 20-minute coffee catch-up into a four-hour life debrief?",
-        "Who at this table has the highest standards for coffee, food, or lighting everywhere they go?",
-        "Who here would stay composed and negotiate everyone out of trouble during a travel mishap?",
-        "Who at the table is most likely to write a bestseller memoir twenty years from now?",
-        "Who here gives the best hype-up pep talk right before a nerve-wracking interview or date?",
-        "Who at this table is hardest to shop for because they already buy the exact niche version they want?",
-        "Who here would survive longest without checking their phone on a weekend cabin trip?",
-        "Who at the table notices first when someone's mood shifts by 5% across the room?",
-        "Who here is most likely to suggest 'just one more spot' when everyone else is ready for bed?",
-        "Who at this table would make the most unexpectedly brilliant talk-show host?",
-        "Who here always finds the best hidden-gem restaurants or spots in any city?",
-        "Who at the table is most likely to keep a secret in the vault for decades without slipping once?",
-        "Who here looks the most serious while thinking about something completely ridiculous?",
-        "Who at this table would organize the cleanest escape plan in a zombie movie?",
-        "Who here is quickest to make a newcomer at the table feel like an old friend?",
-        "Who at the table has changed or leveled up the most over the past two years?",
-        "Who here is most likely to send the exact meme everyone needed at the exact right minute?"
-      ]
+        "id": "d11",
+        "kind": "party",
+        "level": null,
+        "title": "Table Vote",
+        "desc": "Point, vote, or lock in secret ballots on who fits the prompt best.",
+        "cards": [
+            "Who here is most likely to go viral for doing something totally ordinary?",
+            "Who would you trust with the Aux, the itinerary, AND the group budget on a 5-day trip?",
+            "Who gives the best relationship advice—then completely ignores it themselves?",
+            "Who is most likely to text '5 mins away!' while still picking an outfit?",
+            "Who here would last longest on a social-strategy reality show purely on charm?",
+            "Who is most likely to befriend a stranger in line and learn their whole life story?",
+            "Who has the worst poker face when something sketchy happens across the room?",
+            "Who would you call first at 2:30 AM if your car broke down?",
+            "Who is most likely to vanish for two weeks and come back obsessed with a random new hobby?",
+            "Who here is secretly the biggest softie under a tough exterior?",
+            "Who is most likely to turn a quiet Tuesday dinner into a wild midnight story?",
+            "Who here always remembers tiny details everyone else forgot you mentioned?",
+            "Who here would accidentally join a cult for 45 minutes just because everyone was polite?",
+            "Who here would win an argument with calm, scary-specific receipts from three years ago?",
+            "Who here would you trust most to house-sit your pets and plants for a month?",
+            "Who here turns a 20-minute coffee into a four-hour life debrief?",
+            "Who at this table has the highest standards for coffee, food, or lighting?",
+            "Who here would stay calm and talk everyone out of a travel disaster?",
+            "Who at this table is most likely to write a bestselling memoir twenty years from now?",
+            "Who here gives the best pep talk right before a big interview or date?",
+            "Who here is hardest to shop for because they already buy everything they want?",
+            "Who here would last longest without checking their phone on a weekend cabin trip?",
+            "Who here notices first when someone's mood shifts even a little?",
+            "Who here is most likely to suggest 'just one more spot' when everyone's ready for bed?",
+            "Who at this table would make the most unexpectedly great talk-show host?",
+            "Who here always finds the best hidden-gem restaurants in any city?",
+            "Who here can take a secret to the grave without slipping once?",
+            "Who here looks dead serious while thinking about something completely ridiculous?",
+            "Who at this table would organize the cleanest escape plan in a zombie movie?",
+            "Who here is quickest to make a newcomer feel like an old friend?",
+            "Who at this table has leveled up the most over the past two years?",
+            "Who here always sends the exact meme the group chat needed?"
+        ]
     },
     {
-      id: "d12", kind: "party", level: null, title: "30-Second Hot Seat",
-      desc: "Rapid-fire prompts against a 30-second countdown clock.",
-      cards: [
-        "Name 5 non-essential items you'd rescue from your room (people, pets, and phone are already safe).",
-        "Pitch a ridiculous startup idea with Shark-Tank conviction for the full 30 seconds.",
-        "Rapid-fire: name 6 immediate green flags when meeting someone new.",
-        "Give an uncut 30-second hype speech on why [Friend] deserves a billboard.",
-        "Name 5 songs that belong on the opening credits of your life.",
-        "Rapid-fire: list 6 tiny everyday annoyances that instantly test your patience.",
-        "Defend your most questionable snack combination or late-night habit like a top trial lawyer.",
-        "Name 5 places—neighborhoods, cafes, or cities—where you immediately feel at ease.",
-        "Narrate your past seven days like a breathless live sports commentator until the buzzer sounds.",
-        "List 5 underrated joys that cost zero dollars.",
-        "Name 5 skills or subjects you'd master overnight if you could download them instantly.",
-        "Rapid-fire gratitude: name one specific thing you appreciate about as many people here as time allows.",
-        "30 seconds: name 5 movies or shows you consider genuinely 10/10 no-notes classics!",
-        "List 4 tiny things people do in conversation that instantly make them magnetic!",
-        "Rapid-fire: name 5 cities, neighborhoods, or places that hold great memories for you!",
-        "In 30 seconds, describe your dream home using at least 5 non-negotiable details!",
-        "Name 4 lessons you learned the hard way that saved you massive headaches later!",
-        "List 5 foods you could eat every week for the rest of your life without getting tired of them!",
-        "30-second pitch: convince this table to adopt your favorite underrated hobby or ritual!",
-        "Rapid-fire: name 4 qualities that make [Friend] awesome to have in your corner!",
-        "List 5 instant red flags at a restaurant, café, or party that tell you it's time to bounce!",
-        "Name 4 things on your bucket list for the next three years before the clock hits zero!",
-        "In 30 seconds, pack a carry-on with 5 essential items that say everything about your personality!",
-        "Rapid-fire: list 5 songs that belong on the ultimate late-night drive playlist!",
-        "Name 4 compliments or phrases people never get tired of hearing when they're sincere!",
-        "30 seconds: name 5 oddly specific sounds, smells, or textures that instantly put you in a great mood!",
-        "30 seconds: name one superpower or hidden talent for every single person at this table!",
-        "Rapid-fire: 4 habits you want Future You a year from now to thank Present You for!",
-        "List 5 fictional characters whose wardrobe, apartment, or lifestyle you'd borrow immediately!",
-        "Name 4 questions you love being asked way more than 'So what do you do?'",
-        "In 30 seconds, recount the funniest minor disaster that turned into a great story!",
-        "Rapid-fire finale: 5 things about your life right now that 15-year-old you would think are cool!"
-      ]
+        "id": "d12",
+        "kind": "party",
+        "level": null,
+        "title": "30-Second Hot Seat",
+        "desc": "Rapid-fire prompts against a 30-second countdown clock.",
+        "cards": [
+            "Name 5 non-essential things you'd grab from your room (phone and pets are already safe).",
+            "Pitch a ridiculous startup idea with Shark-Tank conviction for the full 30 seconds.",
+            "Rapid-fire: name 6 immediate green flags when meeting someone new.",
+            "Give an uncut 30-second hype speech on why [Friend] deserves a billboard.",
+            "Name 5 songs that belong on the opening credits of your life.",
+            "Rapid-fire: list 6 tiny annoyances that instantly test your patience.",
+            "Defend your weirdest snack combo like a courtroom lawyer.",
+            "Name 5 places where you immediately feel at ease.",
+            "Narrate your past week like a live sports commentator until the buzzer.",
+            "List 5 underrated joys that cost zero dollars.",
+            "Name 5 skills you'd download overnight if you could master them instantly.",
+            "Rapid-fire: name one thing you appreciate about as many people here as you can.",
+            "Name 5 movies or shows you consider true 10/10 classics!",
+            "Name 4 little things people do in conversation that instantly draw you in!",
+            "Name 5 places that hold great memories for you!",
+            "Describe your dream home with 5 must-have details!",
+            "Name 4 lessons you learned the hard way that paid off later!",
+            "Name 5 foods you could eat every week forever without getting bored!",
+            "Pitch your favorite underrated hobby or ritual to this table!",
+            "Rapid-fire: name 4 qualities that make [Friend] awesome to have in your corner!",
+            "Name 5 instant red flags at a restaurant or party that make you want to leave!",
+            "Name 4 things on your bucket list for the next three years!",
+            "Pack a carry-on with 5 items that sum up your personality!",
+            "Rapid-fire: name 5 songs for the ultimate late-night drive playlist!",
+            "Name 4 genuine compliments people never get tired of hearing!",
+            "Name 5 specific sounds, smells, or textures that instantly boost your mood!",
+            "Give everyone at this table one superpower or hidden talent!",
+            "Name 4 habits you want Future You to thank you for next year!",
+            "Name 5 fictional characters whose style or home you'd steal!",
+            "Name 4 questions you love being asked way more than 'So what do you do?'",
+            "In 30 seconds, tell the funniest minor disaster that turned into a great story!",
+            "Name 5 things about your life now that 15-year-old you would think are cool!"
+        ]
     }
-  ];
+];
 
   const WILDCARD_MODAL_SUBS = {
-    d07: "Spirited debates, hills to die on & opinions",
-    d08: "Equal-weight Truth or Dare challenges",
-    d09: "Secret lock-in, live guesses & stakes",
-    d10: "Fast sentence starters with ______ blanks",
-    d11: "Point or cast secret ballots on superlatives",
-    d12: "Rapid-fire 30s prompts against the clock"
-  };
+    "d07": "Spirited debates, hills to die on & opinions",
+    "d08": "Equal-weight Truth or Dare challenges",
+    "d09": "Secret lock-in, live guesses & stakes",
+    "d10": "Fast sentence starters with ______ blanks",
+    "d11": "Point or cast secret ballots on superlatives",
+    "d12": "Rapid-fire 30s prompts against the clock"
+};
 
   const FINAL_CARDS = [
-    "Before we close out: what is one moment or answer from tonight you know you'll still be thinking about tomorrow?",
+    "What's one moment or answer from tonight you'll still be thinking about tomorrow?",
     "Turn to the person to your right and name one quality in them this table is lucky to have.",
-    "Which question tonight unlocked a side of someone here you hadn't fully seen before?",
+    "Which question tonight showed you a side of someone here you hadn't really seen before?",
     "Give the person to your right a one-sentence wish for the chapter they're stepping into next.",
-    "What is one honest thing you appreciate about this group that doesn't get said out loud nearly enough?",
-    "If tonight had a chapter title we wrote on the back of a receipt, what would you call it?",
+    "What's something you love about this group that doesn't get said out loud enough?",
+    "If tonight had a chapter title written on the back of a receipt, what would you call it?",
     "What felt lighter tonight simply because someone else at this table understood it too?",
-    "Final takeaway around the circle: name one intention—big or small—you're carrying out of tonight."
-  ];
+    "Going around the circle: what's one intention you're taking home from tonight?"
+];
 
   const DIG_DEEPER_POOL = {
-    level1: [
-      "What specific detail made you land on that answer first?",
-      "Do you think someone who knew you five years ago would give that exact same read?",
-      "When did you first notice that pattern about yourself?",
-      "Ask [Friend]: does that match how it looks from across the table?",
-      "Is that a side of you that comes out naturally, or only once you trust the room?",
-      "What's a funny example of that playing out in real life recently?"
+    "level1": [
+        "What specific detail made you land on that answer first?",
+        "Do you think someone who knew you five years ago would say the exact same thing?",
+        "When did you first notice that pattern about yourself?",
+        "Ask [Friend]: does that match how it looks from across the table?",
+        "Does that side of you come out naturally, or only once you trust the room?",
+        "What's a funny example of that playing out recently?"
     ],
-    level2: [
-      "What's the part of that story you almost edited out just now?",
-      "How did going through that change what you look for in close friends today?",
-      "Who was the first person who made you feel safe enough to see it that way?",
-      "If [Friend] had been there in that moment, what do you think they would have noticed?",
-      "Has your perspective on that softened over time, or grown sharper?",
-      "What did that moment teach you about what you actually need versus what you ask for?"
+    "level2": [
+        "What's the part of that story you almost edited out just now?",
+        "How did going through that change what you look for in close friends?",
+        "Who was the first person who made you feel safe enough to see it that way?",
+        "If [Friend] had been there in that moment, what would they have noticed?",
+        "Has your take on that softened over time, or grown sharper?",
+        "What did that teach you about what you actually need versus what you ask for?"
     ],
-    level3: [
-      "What makes admitting that out loud feel hardest—and what feels relieving about saying it?",
-      "If your closest friend came to you carrying that exact feeling, what would you tell them?",
-      "What would shift in your everyday life if you stopped fighting that truth?",
-      "If you summed up the emotion underneath your answer in a single word, what word is it?",
-      "Who else in your life actually knows this chapter of how you're feeling?",
-      "What small act of grace can you offer yourself on this before the week ends?"
+    "level3": [
+        "What makes saying that out loud feel hardest—and what feels relieving about it?",
+        "If your closest friend came to you carrying that exact feeling, what would you tell them?",
+        "What would shift in your day-to-day if you stopped fighting that truth?",
+        "If you summed up the feeling underneath your answer in one word, what is it?",
+        "Who else in your life actually knows how you're feeling right now?",
+        "What small act of grace can you give yourself on this before the week ends?"
     ],
-    party: [
-      "Hold on—give us the 15-second receipt or real-life story behind that answer!",
-      "Does anyone at this table strongly disagree? Make your 10-second counter-case.",
-      "On a scale of 1 to 10, how confident are you standing by that answer tomorrow morning?",
-      "Who at this table would be your partner-in-crime—or your biggest critic—on that one?",
-      "What was your runner-up answer that you decided was slightly too chaotic to say first?",
-      "Flip it back: pick one friend at the table to answer the exact same prompt in one sentence."
+    "party": [
+        "Hold on—give us the 15-second receipt or real story behind that answer!",
+        "Does anyone here strongly disagree? Make your 10-second counter-case.",
+        "On a scale of 1 to 10, how confident are you standing by that tomorrow morning?",
+        "Who at this table would be your partner-in-crime—or biggest critic—on that one?",
+        "What was your runner-up answer that felt slightly too chaotic to say first?",
+        "Flip it back: pick one friend here to answer the exact same prompt in one sentence."
     ]
-  };
+};
 
   const CARD_DIG_DEEPER = {
     "d01_base_0": "What specific moment finally shattered that first impression for good?",
@@ -577,7 +898,7 @@
     "d01_base_17": "Ask them if they get that guess a lot, or if you just invented a brand-new alternate career for them.",
     "d01_base_18": "When you're actually quiet out of peace, do you feel pressured to fill the silence anyway?",
     "d01_base_19": "Now flip it: what stereotype about your birth order or sign are you shamelessly guilty of?",
-    "d01_base_20": "Ask them what second adjective they'd add once someone knows you for six months.",
+    "d01_base_20": "Ask them what second word they'd add once someone knows you for six months.",
     "d01_base_21": "Bag check: what is the weirdest 'just in case' item you actually have on you right now?",
     "d01_base_22": "Why do you think a passing comment from a stranger hits differently than praise from someone who loves you?",
     "d01_base_23": "Ask whoever got picked: would you genuinely love a surprise party, or quietly panic?",
@@ -591,7 +912,7 @@
     "d01_base_31": "Who in your life gets to see that completely unedited side of you the fastest?",
     "d02_base_0": "When was the last time you had to deploy that emergency ritual—and did it work?",
     "d02_base_1": "Ask the table if anyone here has caught that exact tell before you announced you were leaving.",
-    "d02_base_2": "Give us the 15-second teaser version of that presentation right now.",
+    "d02_base_2": "Give us the 15-second teaser version of that talk right now.",
     "d02_base_3": "Ask them if your texts ever accidentally sound colder—or way more chaotic—than your real voice.",
     "d02_base_4": "Ask the winner: what's one restaurant or food veto you will never apologize for?",
     "d02_base_5": "How long would it take a new roommate to gently bring that habit up?",
@@ -604,7 +925,7 @@
     "d02_base_12": "Has anyone at this table ever been on the receiving end of that exact exit move?",
     "d02_base_13": "Who is the one person whose name popping up immediately drops your shoulders back down?",
     "d02_base_14": "Ask them if they've ever been secretly running on 5% battery during one of our hangouts.",
-    "d02_base_15": "If someone walked in mid-ritual, would you laugh it off or pretend it never happened?",
+    "d02_base_15": "If someone walked in mid-routine, would you laugh it off or pretend it never happened?",
     "d02_base_16": "What is their secret weapon—polite charm, genuine curiosity, or knowing when to nod?",
     "d02_base_17": "How many exclamation marks do you edit out before hitting send on a normal work message?",
     "d02_base_18": "Be honest: which version of that evening actually leaves you feeling more recharged?",
@@ -620,7 +941,7 @@
     "d02_base_28": "What's the unmistakable text clue that someone has officially made your inner circle?",
     "d02_base_29": "Where did that rule even start—and has anyone ever accidentally broken it in front of you?",
     "d02_base_30": "Do you actually enjoy playing that role in a group, or do you just cave first?",
-    "d02_base_31": "What finally convinced you that you didn't need that old mask anymore?",
+    "d02_base_31": "What finally convinced you that you didn't need that old persona anymore?",
     "d03_base_0": "What did they do—or not do—that made you drop your guard without even noticing?",
     "d03_base_1": "Ask them if they had any idea other people feel that shift when they walk in.",
     "d03_base_2": "Ask whoever got picked: when you spot someone is off, do you check in right away or wait for a quiet moment?",
@@ -677,7 +998,7 @@
     "d04_base_21": "Was breaking that family rule met with quiet relief, confusion, or pushback?",
     "d04_base_22": "Ask them if they had any idea that choice rippled out to someone else.",
     "d04_base_23": "What made it safe enough to admit you'd changed your mind instead of doubling down?",
-    "d04_base_24": "What's one small, honest step you'd take if you stopped ignoring that tap on the shoulder?",
+    "d04_base_24": "What's one small, honest step you'd take if you stopped ignoring that truth?",
     "d04_base_25": "What did paying that price teach you about what you're no longer willing to trade away?",
     "d04_base_26": "What's the clearest sign that a relationship has crossed from healthy loyalty into quiet burnout?",
     "d04_base_27": "Ask them what makes them so sure you're ready for it—even if you don't feel ready yet.",
@@ -689,7 +1010,7 @@
     "d05_base_1": "When you actually need someone to push past 'I'm fine,' how do you wish they'd ask?",
     "d05_base_2": "When that fear shows up at night, what's the one grounding truth that talks you back down?",
     "d05_base_3": "What would happen if you let one trusted person in on the uncertainty instead of carrying it solo?",
-    "d05_base_4": "How did forgiving on your own terms change the way you hold onto—or let go of—hurt now?",
+    "d05_base_4": "How did letting go on your own terms change the way you handle hurt now?",
     "d05_base_5": "What was missing in that room—depth, being asked the real question, or feeling like yourself?",
     "d05_base_6": "Has someone ever seen that exact part of you and met it with warmth instead of judgment?",
     "d05_base_7": "Ask them what kind of company or check-in would feel best during this season of your life.",
@@ -726,7 +1047,7 @@
     "d06_base_6": "Which piece of that peaceful life do you already have within arm's reach right now?",
     "d06_base_7": "Ask them what part of this shared season they're most grateful for too.",
     "d06_base_8": "Give them one quick example of a time their steadiness made a real difference.",
-    "d06_base_9": "Ask them both what they had to go through to earn that growth.",
+    "d06_base_9": "Ask them what they had to go through to earn that growth.",
     "d06_base_10": "When you walk out tonight, what's one lighter thought you want to pick up in its place?",
     "d06_base_11": "Who in your life will immediately notice when you stop shrinking that truth?",
     "d06_base_12": "What's the very next date on the calendar where you can actually lock that tradition in?",
@@ -745,7 +1066,7 @@
     "d06_base_25": "How quickly do you remember to reach for that anchor when things start spinning?",
     "d06_base_26": "Tell them what it feels like knowing someone at this table is genuinely cheering for that dream.",
     "d06_base_27": "What hard season forged that piece of your character?",
-    "d06_base_28": "Who sitting here—or waiting for a text—needs to hear that affectionate truth from you?",
+    "d06_base_28": "Who sitting here—or waiting for a text—needs to hear that warm truth from you?",
     "d06_base_29": "Ask them how they want to celebrate when that milestone actually lands.",
     "d06_base_30": "What's one intentional habit that keeps your closest friendships alive across busy seasons?",
     "d06_base_31": "Take two quiet seconds to look around the table—what detail from tonight are you freezing in memory?",
@@ -766,7 +1087,7 @@
     "d07_base_14": "Phone check: how many unread badges are sitting on your screen at this exact second?",
     "d07_base_15": "Read out—or confess—the most chaotic autocorrect disaster you've ever sent by accident.",
     "d07_base_16": "What is your personal lighting vibe at home—cozy warm lamps only, or full surgical brightness?",
-    "d07_base_17": "Ask whoever got picked to deliver their single hottest dating or friendship-app opinion right now.",
+    "d07_base_17": "Ask whoever got picked to deliver their single hottest modern-dating opinion right now.",
     "d07_base_18": "When was the last time you gambled on a new menu item and immediately regretted betraying your classic?",
     "d07_base_19": "If you had to convince a skeptic to try that cheap pleasure tomorrow, what's your 10-second pitch?",
     "d07_base_20": "Have you ever actually pulled off a zero-phone solo meal—and how long did you last?",
@@ -781,70 +1102,262 @@
     "d07_base_29": "What's your exact face when a guest walks three steps onto your rug in outdoor shoes?",
     "d07_base_30": "What's the worst spoiler someone ever ruined for you before you got to watch?",
     "d07_base_31": "Does your texting style flip completely when you're telling juicy gossip versus making plans?",
-    "d08_1": { truth: "Did they ever figure out why you went cold, or did you quietly unmute them like nothing happened?", dare: "Pick whichever of those three photos raised the most eyebrows and give the 10-second unedited backstory." },
-    "d08_2": { truth: "Looking back now, are you relieved you hit backspace—or do you still wonder what would've happened?", dare: "Give the table the actual zero-drama context behind that text so they can compare it to the trailer." },
-    "d08_3": { truth: "Ask whoever you called out as the fastest confessor: would you actually fold under light questioning?", dare: "Rematch question: who broke composure first, and what exact thought set you off?" },
-    "d08_4": { truth: "Was that search sparked by 2 AM overthinking, genuine curiosity, or trying to win an argument?", dare: "Now you're allowed one single sentence of context—does it clear your name or make it worse?" },
-    "d08_5": { truth: "What was the exact moment the spell finally broke and you saw the red flag in full daylight?", dare: "Ask them to rate that tribute speech from 1 to 10—and keep one compliment from it for real." },
-    "d08_6": { truth: "Did you close the entire app immediately in panic—or keep scrolling anyway?", dare: "Be honest: which hour of the day does most of that #1 app damage happen?" },
-    "d08_7": { truth: "Ask the friend you didn't pick: what's your defense for your emergency-advice credentials?", dare: "Ask them how accurate that impression was—and whether they're defending their coffee excuse." },
-    "d08_8": { truth: "Did the other person totally buy it, or hit you back with a suspicious 'no worries!'?", dare: "Promise the table you'll read their confused reply out loud the second it lands." },
-    "d08_9": { truth: "When was the last time you caught yourself doing that exact thing and immediately humbled yourself?", dare: "Rate the captain's performance out of 10—would you trust them flying this group anywhere?" },
-    "d08_10": { truth: "How many people did you accidentally drag into the group-chat panic before it blew over?", dare: "Confess the exact vibe or moment where you always put that song on repeat." },
-    "d08_11": { truth: "Poll the room right now—who quietly agrees with you, and who is ready to fight you on it?", dare: "Ask the winner what almost broke them—or what strategy officially gets the crown." },
-    "d08_12": { truth: "Have you ever secretly hoped someone else would say that exact compliment to you again?", dare: "Ask the table: would you actually vote for that campaign slogan?" },
-    "d08_13": { truth: "Did anyone call your bluff on the spot, or did you get away with it completely?", dare: "Which of those three tracks best captures the exact mood you've been in this week?" },
-    "d08_14": { truth: "Does that person know what they're saved as—and would they laugh or roast you for it?", dare: "Ask the table what their late-night radio show should be called." },
-    "d08_15": { truth: "How drained are you afterward when you spend a whole evening running that skill on manual?", dare: "Ask them which of those three specific things hit hardest to hear straight to their face." },
-    "d08_16": { truth: "Did you quietly Google it the second you got to the bathroom, or just keep bluffing?", dare: "Tell the room who you were back when that photo was taken—and what's changed most since." },
-    "d08_17": { truth: "Have you ever subtly steered a whole group somewhere else just to avoid that exact pet peeve?", dare: "Pick the single yes/no answer you hesitated on most and give the table the real explanation." },
-    "d08_18": { truth: "Did you eventually reply with a huge apology paragraph, or just jump straight back in like zero time passed?", dare: "Ask the table: how much would you realistically pay for that object after that commercial?" },
-    "d08_19": { truth: "How many hours deep into that rabbit hole are you actually—no lowballing?", dare: "Own up: which alarm on that list do you actually wake up to?" },
-    "d08_20": { truth: "Ask the table to call out two more squares that definitely belong on your bingo card.", dare: "Which exact letter broke your brain—and does anyone else think they can beat your score right now?" },
-    "d08_21": { truth: "Are you proud of your restraint, or is it still quietly sitting in your cart or drafts?", dare: "Ask them if watching someone mirror their posture just made them weirdly self-conscious." },
-    "d08_22": { truth: "Ask them what exact tell gives your bluff away within three seconds.", dare: "Pick the single most unexpected city on that list and explain why it's still pinned there." },
-    "d08_23": { truth: "Who finally broke the news to you—and how hard did they laugh?", dare: "Ask the table what completely ridiculous category that award was actually for." },
-    "d08_24": { truth: "Has a spot ever failed that 10-second test and still somehow won you over later?", dare: "Everyone stay sharp: keep listening for the banned word over the next three cards!" },
-    "d08_25": { truth: "Have you ever screenshotted a favorite text just so you wouldn't lose it if you switched phones?", dare: "How many seconds off were you—and does that prove you have elite or terrible internal timing?" },
-    "d08_26": { truth: "Be honest: did you instantly unlike it, close the app in horror, or pretend it never happened?", dare: "Does that bookmark or screenshot accurately represent your personality, or is it totally out of context?" },
-    "d08_27": { truth: "Now flip it: what role in that business should they immediately hand you?", dare: "Ask the table if that emotional forecast feels eerily accurate for tonight." },
-    "d08_28": { truth: "What finally wore down your resistance—a friend, convenience, or realizing it was actually good?", dare: "Did anyone get a hilariously panicked speed-compliment at second 19?" },
-    "d08_29": { truth: "What makes it so easy to let that person hear the unedited draft of your thoughts?", dare: "Once the bluff is revealed, give the 10-second receipt for whichever true story sounded fake." },
-    "d08_30": { truth: "Does anyone else know how proud you still are of that tiny win?", dare: "Be honest: how many days did that reminder sit unchecked before you finally knocked it out?" },
-    "d08_31": { truth: "Why is it always ten times easier to spot the right move when it's someone else's life?", dare: "Cast it: which actors are playing everyone at this table in the movie version?" },
-    "d08_32": { truth: "What's one small thing you can lock into your week so tonight's feeling doesn't fade by Wednesday?", dare: "Table judges: drop your final score out of 10 for commitment to the emoji!" },
-    "d08_33": { truth: "Did anything ever come of it—or did you keep that crush locked safely in the vault?", dare: "When they text back 'WAIT WHAT?!' in two minutes, show the room before you reply." },
-    "d08_34": { truth: "Has anyone you were genuinely into ever triggered that exact ick—and could they come back from it?", dare: "Ask them how close they came to cracking under that intense eye contact." },
-    "d08_35": { truth: "Ask whoever got picked: what's your actual go-to flirting move—subtle banter or bold directness?", dare: "Be honest: would that 5-word bio actually get matches, or scare everyone off?" },
-    "d08_36": { truth: "When it finally clicked months later, did you cringe—or still think about texting them?", dare: "Ask them: if someone delivered that line in real life, would it work on you?" },
-    "d08_37": { truth: "What kept you hitting reply even while the logical part of your brain was waving red flags?", dare: "Hands off the phones—who is more nervous about whose name might pop up first?" },
-    "d08_38": { truth: "Are they ever getting unmuted, or is that spot basically permanent?", dare: "Which of those three searches needs an immediate courtroom defense right now?" },
-    "d08_39": { truth: "Looking back now, was that petty move worth every second—or slightly embarrassing?", dare: "Give the real story behind whichever photo or message just got the biggest reaction." },
-    "d08_40": { truth: "Ask them: what's the single most unhinged category of note living in your Notes app right now?", dare: "Predict what number they're going to reply with before the text actually comes back!" },
-    "d08_41": { truth: "How many people have actually passed that quiet test without ever knowing they took it?", dare: "Did you leave anything juicy out of that backstory—or was that genuinely the whole truth?" },
-    "d08_42": { truth: "If they found out about it tomorrow, would they finally laugh—or still be mad?", dare: "Read their reply out loud when it arrives—zero editing allowed." },
-    "d08_43": { truth: "What did that version of yourself teach you about what you actually want to feel in real love?", dare: "Ask whoever you ranked dead last: do you accept that roast, or demand a recount?" },
-    "d08_44": { truth: "Do you ever wonder what would've happened if one of you had finally said it out loud?", dare: "Ask them if they held back—or if that really was their spiciest question." },
-    "d08_45": { truth: "What's the biggest thing that gave you the nerve—or held you back—in that split second?", dare: "Give the 5-second verdict: pure curiosity, nostalgia, or low-key lingering interest?" },
-    "d08_46": { truth: "Have you actually caught yourself doing it recently and stopped mid-sentence?", dare: "Ask the table: satisfied with the unfiltered answer, or do they smell a tiny dodge?" },
-    "d08_47": { truth: "Does saying that unspoken thought out loud feel freeing—or slightly terrifying?", dare: "Ask them which of the two confessions caught the other person more off guard." },
-    "d08_48": { truth: "Ask the person you named: would that spark be fun chaos or genuinely dangerous?", dare: "Ask them—without repeating a single word—to rate how bold that whisper was from 1 to 10." },
-    "d08_49": { truth: "Was it the confidence, the voice, or the eye contact that completely caught you off guard?", dare: "Check in: did the tension make either of you break eye contact before the card changed?" },
-    "d08_50": { truth: "How close did this group actually come to finding out—and who would've noticed first?", dare: "If you guessed right, tell the table the word; if you missed, they pick your bonus truth." },
-    "d08_51": { truth: "Ask whoever got voted: are you pleading the fifth, or quietly confirming the rumor?", dare: "Ask them for an honest review: genuinely relaxing, or dangerously distracting?" },
-    "d08_52": { truth: "Does the person you're into usually notice immediately when they've rattled your composure?", dare: "Make sure you're comfortable—who is getting flustered faster while waiting for the next turn?" },
-    "d08_53": { truth: "Is that something you've already road-tested in real life, or still sitting on the wishlist?", dare: "Ask them who flinched first—and whether the cold or the eye contact hit harder." },
-    "d08_54": { truth: "Give one tiny extra clue—was it someone from your past, a trip, or a total wild card?", dare: "Ask them if they played it safe with their chosen spot—or picked bold." },
-    "d08_55": { truth: "Looking back, did the adrenaline make it ten times better—or never again?", dare: "Table vote: did the song choice help them out or set them up?" },
-    "d08_56": { truth: "Wait—did that 2 AM decision end in instant regret by sunrise, or a repeat performance?", dare: "Did you play it safe with an accessory, or earn real respect from the table?" },
-    "d08_57": { truth: "Without naming them (unless you want to), do they have any clue they just crossed your mind?", dare: "Ask the table to guess whether that number means you're bluffing—or genuinely intrigued." },
-    "d08_58": { truth: "Did you save it, replay it way too many times, or immediately jump in a cab?", dare: "Ask them if their pulse just spiked—and if they're leaving the mark on." },
-    "d08_59": { truth: "Does your bedroom energy match how you carry yourself in everyday life, or flip 180 degrees?", dare: "Without spoiling what they whispered, tell the table in one word how that made you feel." },
-    "d08_60": { truth: "Was it instant lightning-in-a-bottle chemistry, or pure late-night spontaneity?", dare: "Who cracked first—and did either of you feel the room go completely quiet?" },
-    "d08_61": { truth: "Did you tell them right then—or let them figure it out from your reaction?", dare: "Ask them for a 1-to-10 casting verdict: did you just land the lead role?" },
-    "d08_62": { truth: "Did you manage to act completely normal around them the next day, or avoid eye contact?", dare: "If you sent the emoji, keep the table posted when the reply hits!" },
-    "d08_63": { truth: "Ask whoever got picked: is there actually a chapter in your vault this table has never heard?", dare: "Ask them if hearing that sentence in a low voice hit way differently than a normal compliment." },
-    "d08_64": { truth: "No dodging: did their answer surprise you, or confirm what you already suspected?", dare: "Table verdict: who blinked first—or did both of you hold your nerve all the way to five?" },
+    "d08_1": {
+        "truth": "Did they ever figure out why you went cold, or did you quietly unmute them like nothing happened?",
+        "dare": "Pick whichever of those three photos raised the most eyebrows and give the 10-second unedited backstory."
+    },
+    "d08_2": {
+        "truth": "Looking back now, are you relieved you hit backspace—or do you still wonder what would've happened?",
+        "dare": "Give the table the actual zero-drama context behind that text so they can compare it to the trailer."
+    },
+    "d08_3": {
+        "truth": "Ask whoever you called out as the fastest confessor: would you actually fold under light questioning?",
+        "dare": "Rematch question: who broke composure first, and what exact thought set you off?"
+    },
+    "d08_4": {
+        "truth": "Was that search sparked by 2 AM overthinking, genuine curiosity, or trying to win an argument?",
+        "dare": "Now you're allowed one single sentence of context—does it clear your name or make it worse?"
+    },
+    "d08_5": {
+        "truth": "What was the exact moment the spell finally broke and you saw the red flag in full daylight?",
+        "dare": "Ask them to rate that tribute speech from 1 to 10—and keep one compliment from it for real."
+    },
+    "d08_6": {
+        "truth": "Did you close the entire app immediately in panic—or keep scrolling anyway?",
+        "dare": "Be honest: which hour of the day does most of that #1 app damage happen?"
+    },
+    "d08_7": {
+        "truth": "Ask the friend you didn't pick: what's your defense for your emergency-advice credentials?",
+        "dare": "Ask them how accurate that impression was—and whether they're defending their coffee excuse."
+    },
+    "d08_8": {
+        "truth": "Did the other person totally buy it, or hit you back with a suspicious 'no worries!'?",
+        "dare": "Promise the table you'll read their confused reply out loud the second it lands."
+    },
+    "d08_9": {
+        "truth": "When was the last time you caught yourself doing that exact thing and immediately humbled yourself?",
+        "dare": "Rate the captain's performance out of 10—would you trust them flying this group anywhere?"
+    },
+    "d08_10": {
+        "truth": "How many people did you accidentally drag into the group-chat panic before it blew over?",
+        "dare": "Confess the exact vibe or moment where you always put that song on repeat."
+    },
+    "d08_11": {
+        "truth": "Poll the room right now—who quietly agrees with you, and who is ready to fight you on it?",
+        "dare": "Ask the winner what almost broke them—or what strategy officially gets the crown."
+    },
+    "d08_12": {
+        "truth": "Have you ever secretly hoped someone else would say that exact compliment to you again?",
+        "dare": "Ask the table: would you actually vote for that campaign slogan?"
+    },
+    "d08_13": {
+        "truth": "Did anyone call your bluff on the spot, or did you get away with it completely?",
+        "dare": "Which of those three tracks best captures the exact mood you've been in this week?"
+    },
+    "d08_14": {
+        "truth": "Does that person know what they're saved as—and would they laugh or roast you for it?",
+        "dare": "Ask the table what their late-night radio show should be called."
+    },
+    "d08_15": {
+        "truth": "How drained are you afterward when you spend a whole evening running that skill on manual?",
+        "dare": "Ask them which of those three specific things hit hardest to hear straight to their face."
+    },
+    "d08_16": {
+        "truth": "Did you quietly Google it the second you got to the bathroom, or just keep bluffing?",
+        "dare": "Tell the room who you were back when that photo was taken—and what's changed most since."
+    },
+    "d08_17": {
+        "truth": "Have you ever subtly steered a whole group somewhere else just to avoid that exact pet peeve?",
+        "dare": "Pick the single yes/no answer you hesitated on most and give the table the real explanation."
+    },
+    "d08_18": {
+        "truth": "Did you eventually reply with a huge apology paragraph, or just jump straight back in like zero time passed?",
+        "dare": "Ask the table: how much would you realistically pay for that object after that commercial?"
+    },
+    "d08_19": {
+        "truth": "How many hours deep into that rabbit hole are you actually—no lowballing?",
+        "dare": "Own up: which alarm on that list do you actually wake up to?"
+    },
+    "d08_20": {
+        "truth": "Ask the table to call out two more squares that definitely belong on your bingo card.",
+        "dare": "Which exact letter broke your brain—and does anyone else think they can beat your score right now?"
+    },
+    "d08_21": {
+        "truth": "Are you proud of your restraint, or is it still quietly sitting in your cart or drafts?",
+        "dare": "Ask them if watching someone mirror their posture just made them weirdly self-conscious."
+    },
+    "d08_22": {
+        "truth": "Ask them what exact tell gives your bluff away within three seconds.",
+        "dare": "Pick the single most unexpected city on that list and explain why it's still pinned there."
+    },
+    "d08_23": {
+        "truth": "Who finally broke the news to you—and how hard did they laugh?",
+        "dare": "Ask the table what completely ridiculous category that award was actually for."
+    },
+    "d08_24": {
+        "truth": "Has a spot ever failed that 10-second test and still somehow won you over later?",
+        "dare": "Everyone stay sharp: keep listening for the banned word over the next three cards!"
+    },
+    "d08_25": {
+        "truth": "Have you ever screenshotted a favorite text just so you wouldn't lose it if you switched phones?",
+        "dare": "How many seconds off were you—and does that prove you have elite or terrible internal timing?"
+    },
+    "d08_26": {
+        "truth": "Be honest: did you instantly unlike it, close the app in horror, or pretend it never happened?",
+        "dare": "Does that screenshot accurately represent your personality, or is it totally out of context?"
+    },
+    "d08_27": {
+        "truth": "Now flip it: what role in that business should they immediately hand you?",
+        "dare": "Ask the table if that vibe forecast feels eerily accurate for tonight."
+    },
+    "d08_28": {
+        "truth": "What finally wore down your resistance—a friend, convenience, or realizing it was actually good?",
+        "dare": "Did anyone get a hilariously panicked speed-compliment at second 19?"
+    },
+    "d08_29": {
+        "truth": "What makes it so easy to let that person hear the unedited draft of your thoughts?",
+        "dare": "Once the bluff is revealed, give the 10-second receipt for whichever true story sounded fake."
+    },
+    "d08_30": {
+        "truth": "Does anyone else know how proud you still are of that tiny win?",
+        "dare": "Be honest: how many days did that reminder sit unchecked before you finally knocked it out?"
+    },
+    "d08_31": {
+        "truth": "Why is it always ten times easier to spot the right move when it's someone else's life?",
+        "dare": "Cast it: which actors are playing everyone at this table in the movie version?"
+    },
+    "d08_32": {
+        "truth": "What's one small thing you can lock into your week so tonight's feeling doesn't fade by Wednesday?",
+        "dare": "Table judges: drop your final score out of 10 for commitment to the emoji!"
+    },
+    "d08_33": {
+        "truth": "Did anything ever come of it—or did you keep that crush locked safely in the vault?",
+        "dare": "When they text back 'WAIT WHAT?!' in two minutes, show the room before you reply."
+    },
+    "d08_34": {
+        "truth": "Has anyone you were genuinely into ever triggered that exact ick—and could they come back from it?",
+        "dare": "Ask them how close they came to cracking under that intense eye contact."
+    },
+    "d08_35": {
+        "truth": "Ask whoever got picked: what's your actual go-to flirting move—subtle banter or bold directness?",
+        "dare": "Be honest: would that 5-word bio actually get matches, or scare everyone off?"
+    },
+    "d08_36": {
+        "truth": "When it finally clicked months later, did you cringe—or still think about texting them?",
+        "dare": "Ask them: if someone delivered that line in real life, would it work on you?"
+    },
+    "d08_37": {
+        "truth": "What kept you hitting reply even while the logical part of your brain was waving red flags?",
+        "dare": "Hands off the phones—who is more nervous about whose name might pop up first?"
+    },
+    "d08_38": {
+        "truth": "Are they ever getting unmuted, or is that spot basically permanent?",
+        "dare": "Which of those three searches needs an immediate courtroom defense right now?"
+    },
+    "d08_39": {
+        "truth": "Looking back now, was that petty move worth every second—or slightly embarrassing?",
+        "dare": "Give the real story behind whichever photo or message just got the biggest reaction."
+    },
+    "d08_40": {
+        "truth": "Ask them: what's the single most unhinged category of note living in your Notes app right now?",
+        "dare": "Predict what number they're going to reply with before the text actually comes back!"
+    },
+    "d08_41": {
+        "truth": "How many people have actually passed that quiet test without ever knowing they took it?",
+        "dare": "Did you leave anything juicy out of that backstory—or was that genuinely the whole truth?"
+    },
+    "d08_42": {
+        "truth": "If they found out about it tomorrow, would they finally laugh—or still be mad?",
+        "dare": "Read their reply out loud when it arrives—zero editing allowed."
+    },
+    "d08_43": {
+        "truth": "What did that version of yourself teach you about what you actually want to feel in real love?",
+        "dare": "Ask whoever you ranked dead last: do you accept that roast, or demand a recount?"
+    },
+    "d08_44": {
+        "truth": "Do you ever wonder what would've happened if one of you had finally said it out loud?",
+        "dare": "Ask them if they held back—or if that really was their spiciest question."
+    },
+    "d08_45": {
+        "truth": "What's the biggest thing that gave you the nerve—or held you back—in that split second?",
+        "dare": "Give the 5-second verdict: pure curiosity, nostalgia, or low-key lingering interest?"
+    },
+    "d08_46": {
+        "truth": "Have you actually caught yourself doing it recently and stopped mid-sentence?",
+        "dare": "Ask the table: satisfied with the unfiltered answer, or do they smell a tiny dodge?"
+    },
+    "d08_47": {
+        "truth": "Does saying that unspoken thought out loud feel freeing—or slightly terrifying?",
+        "dare": "Ask them which of the two confessions caught the other person more off guard."
+    },
+    "d08_48": {
+        "truth": "Ask the person you named: would that spark be fun chaos or genuinely dangerous?",
+        "dare": "Ask them—without repeating a single word—to rate how bold that whisper was from 1 to 10."
+    },
+    "d08_49": {
+        "truth": "Was it the confidence, the voice, or the eye contact that completely caught you off guard?",
+        "dare": "Check in: did the tension make either of you break eye contact before the card changed?"
+    },
+    "d08_50": {
+        "truth": "How close did this group actually come to finding out—and who would've noticed first?",
+        "dare": "If you guessed right, tell the table the word; if you missed, they pick your bonus truth."
+    },
+    "d08_51": {
+        "truth": "Ask whoever got voted: are you pleading the fifth, or quietly confirming the rumor?",
+        "dare": "Ask them for an honest review: genuinely relaxing, or dangerously distracting?"
+    },
+    "d08_52": {
+        "truth": "Does the person you're into usually notice immediately when they've rattled your composure?",
+        "dare": "Make sure you're comfortable—who is getting flustered faster while waiting for the next turn?"
+    },
+    "d08_53": {
+        "truth": "Is that something you've already road-tested in real life, or still sitting on the wishlist?",
+        "dare": "Ask them who flinched first—and whether the cold or the eye contact hit harder."
+    },
+    "d08_54": {
+        "truth": "Give one tiny extra clue—was it someone from your past, a trip, or a total wild card?",
+        "dare": "Ask them if they played it safe with their chosen spot—or picked bold."
+    },
+    "d08_55": {
+        "truth": "Looking back, did the adrenaline make it ten times better—or never again?",
+        "dare": "Table vote: did the song choice help them out or set them up?"
+    },
+    "d08_56": {
+        "truth": "Wait—did that 2 AM decision end in instant regret by sunrise, or a repeat performance?",
+        "dare": "Did you play it safe with an accessory, or earn real respect from the table?"
+    },
+    "d08_57": {
+        "truth": "Without naming them (unless you want to), do they have any clue they just crossed your mind?",
+        "dare": "Ask the table to guess whether that number means you're bluffing—or genuinely intrigued."
+    },
+    "d08_58": {
+        "truth": "Did you save it, replay it way too many times, or immediately jump in a cab?",
+        "dare": "Ask them if their pulse just spiked—and if they're leaving the mark on."
+    },
+    "d08_59": {
+        "truth": "Does your bedroom energy match how you carry yourself in everyday life, or flip 180 degrees?",
+        "dare": "Without spoiling what they whispered, tell the table in one word how that made you feel."
+    },
+    "d08_60": {
+        "truth": "Was it instant lightning-in-a-bottle chemistry, or pure late-night spontaneity?",
+        "dare": "Who cracked first—and did either of you feel the room go completely quiet?"
+    },
+    "d08_61": {
+        "truth": "Did you tell them right then—or let them figure it out from your reaction?",
+        "dare": "Ask them for a 1-to-10 casting verdict: did you just land the lead role?"
+    },
+    "d08_62": {
+        "truth": "Did you manage to act completely normal around them the next day, or avoid eye contact?",
+        "dare": "If you sent the emoji, keep the table posted when the reply hits!"
+    },
+    "d08_63": {
+        "truth": "Ask whoever got picked: is there actually a chapter in your vault this table has never heard?",
+        "dare": "Ask them if hearing that sentence in a low voice hit way differently than a normal compliment."
+    },
+    "d08_64": {
+        "truth": "No dodging: did their answer surprise you, or confirm what you already suspected?",
+        "dare": "Table verdict: who blinked first—or did both of you hold your nerve all the way to five?"
+    },
     "d09_base_0": "Be honest: how many minutes usually vanish inside that app before your feet hit the floor?",
     "d09_base_1": "What exact memory or craving makes that comfort meal unbeatable on a bad day?",
     "d09_base_2": "What is the very first thing you'd eat or do within two hours of landing there?",
@@ -918,7 +1431,7 @@
     "d11_base_6": "Test them: ask the winner to hold a deadpan face while someone here tells an obvious lie.",
     "d11_base_7": "Ask the winner: are you actually picking up on the first ring at 2:30 AM—or only if they call twice?",
     "d11_base_8": "Ask the winner: what's the most obscure hobby or rabbit hole you've actually vanished into?",
-    "d11_base_9": "Ask the winner: what tiny wholesome thing instantly melts your composed exterior?",
+    "d11_base_9": "Ask the winner: what tiny wholesome thing instantly melts your tough exterior?",
     "d11_base_10": "Ask the winner to share the best 'we were only supposed to grab one drink' story they've caused.",
     "d11_base_11": "Ask the winner: is it genuine photographic memory, or do you quietly keep notes in your phone?",
     "d11_base_12": "Winner's defense: what exact snack or vibe would keep you seated for the full 45 minutes?",
@@ -954,7 +1467,7 @@
     "d12_base_10": "If you could only download ONE of those five skills tonight, which one changes your life fastest?",
     "d12_base_11": "If the buzzer cut you off before someone got named, give them their quick shout-out right now!",
     "d12_base_12": "Which of those classics would you force someone at this table to watch first if they'd never seen it?",
-    "d12_base_13": "Who at this table naturally nails at least two of those magnetic habits?",
+    "d12_base_13": "Who at this table naturally nails at least two of those habits?",
     "d12_base_14": "Pick one of those five places and give us the 10-second memory that put it on the list.",
     "d12_base_15": "Which of those dream-home details would you refuse to compromise on even for half the price?",
     "d12_base_16": "Which of those four hard-earned lessons hurt the most in the moment?",
@@ -965,21 +1478,21 @@
     "d12_base_21": "Which of those four bucket-list items is realistic enough to actually book this year?",
     "d12_base_22": "What does that carry-on list accidentally reveal about how chaotic or prepared a traveler you are?",
     "d12_base_23": "Which of those five songs requires the windows all the way down and zero talking?",
-    "d12_base_24": "Which of those phrases hits you hardest when someone says it to you unexpectedly?",
+    "d12_base_24": "Which of those compliments hits you hardest when someone says it to you unexpectedly?",
     "d12_base_25": "Pick the single weirdest one from your list—when was the last time you noticed it?",
     "d12_base_26": "Ask the table: who feels the most accurately—or hilariously—cast by the superpower they just got?",
     "d12_base_27": "Which of those four habits is the easiest one to start literally tomorrow morning?",
-    "d12_base_28": "Out of those five characters, whose life would actually suit your real personality best?",
+    "d12_base_28": "Out of those five characters, whose style or home would actually suit your real personality best?",
     "d12_base_29": "Now answer your own favorite question from that list in one crisp sentence!",
     "d12_base_30": "How long after that disaster did it actually become funny to you?",
     "d12_base_31": "Which of those five things would shock 15-year-old you the most?"
-  };
+};
 
   const MIND_STAKES_MISSED = [
     "Unreadable! {target} gets to ask any friend at the table one unfiltered follow-up question.",
     "Stumped the room! {target} picks one person here to answer this exact prompt out loud.",
     "Mystery intact! {target} earns a one-time pass—or can deal an instant bonus challenge."
-  ];
+];
 
   window.BEFRIEND_DECKS = {
     LEVEL_INFO,
