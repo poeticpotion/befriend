@@ -14,9 +14,41 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body { background: #5c1118; }
+    .app-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 34%, #6e151e 0%, #5c1118 52%, #3d0b10 100%);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      opacity: 1;
+      transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), visibility 360ms ease;
+    }
+    .app-splash.is-leaving {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- NATIVE-STYLE BRANDED ENTRANCE SPLASH -->
+  <div id="appSplash" class="app-splash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="splash-mark" aria-hidden="true">
+        <span class="splash-card splash-card-back"></span>
+        <span class="splash-card splash-card-front"></span>
+      </div>
+      <div class="splash-wordmark">BEFRIEND</div>
+      <div class="splash-sub">GLIMPSES &bull; BONDS &bull; DEPTHS</div>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- TOP HEADER BAR -->
     <header id="topBar" class="top-bar">
@@ -49,12 +81,8 @@
     <div id="homeView">
       <button id="homeRosterBar" type="button" class="roster-bar"></button>
 
-      <div id="newNightBar" class="new-night-bar hidden" hidden>
-        <span id="newNightSummary" class="new-night-summary"></span>
-        <button id="openNewNightBtn" type="button" class="new-night-btn">New Night</button>
-      </div>
-
-      <div class="tab-bar" role="tablist">
+      <div id="homeTabBar" class="tab-bar" role="tablist" style="--tab-index: 0;">
+        <span class="tab-slider" aria-hidden="true"></span>
         <button id="tabClassic" type="button" class="tab-btn active" role="tab" aria-selected="true">Classic</button>
         <button id="tabParty" type="button" class="tab-btn" role="tab" aria-selected="false">Party</button>
         <button id="tabEditions" type="button" class="tab-btn" role="tab" aria-selected="false">Editions</button>
@@ -72,7 +100,8 @@
           <h1 id="heroTitle" class="hero-title">Play the Full Arc</h1>
           <p id="heroDesc" class="hero-desc">Full laps around the table through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, with between-round wildcards and <strong>The Final Card</strong>.</p>
 
-          <div class="pace-row">
+          <div id="arcPaceRow" class="pace-row" style="--pace-index: 0;">
+            <span class="pace-slider" aria-hidden="true"></span>
             <button id="paceFullBtn" type="button" class="pace-pill active">Full Arc</button>
             <button id="paceQuickBtn" type="button" class="pace-pill">Quick Arc</button>
           </div>
@@ -305,6 +334,13 @@
         <button type="submit" class="btn-primary" style="padding:11px 16px;">Add</button>
       </form>
       <div id="playersModalList" class="modal-body" style="min-height:110px;"></div>
+      <div id="newNightBar" class="new-night-bar hidden" hidden>
+        <div class="new-night-meta">
+          <span class="micro" style="color:var(--accent);">SESSION IN PROGRESS</span>
+          <span id="newNightSummary" class="new-night-summary"></span>
+        </div>
+        <button id="openNewNightBtn" type="button" class="new-night-btn">New Night</button>
+      </div>
       <div class="modal-foot">
         <button id="clearPlayersBtn" type="button" style="font-size:0.78rem;font-weight:800;color:var(--ink-muted);padding:6px;">Clear All</button>
         <button id="playersDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
@@ -429,7 +465,7 @@
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.1</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.4</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>
@@ -451,7 +487,7 @@
           <div class="micro" style="color:var(--ink-muted);margin-bottom:4px;">STAYS SAFE</div>
           <p class="new-night-copy">Custom &amp; Gemini AI cards, Starred cards, Gemini key, Focus Pairs, and per-player repeat memory (so returning friends still avoid repeat cards).</p>
         </div>
-        <label class="custom-adult-chk">
+        <label id="newNightClearPlayersWrap" class="custom-adult-chk">
           <input id="newNightClearPlayersChk" type="checkbox" />
           <span style="display:flex;flex-direction:column;gap:2px;">
             <span>Also clear Friends at the Table</span>

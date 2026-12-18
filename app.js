@@ -648,9 +648,28 @@
     if (active.length === 1) return active[0];
     if (!session || !entry) return active[0];
 
-    // 1. Wildcard turns (excluding 1-round Party Encore laps): random across all active players
+    // 1. Wildcard turns (excluding 1-round Party Encore laps): fair shuffle-bag rotation
+    // Everyone gets an equal share before repeats, and the same player never gets two wildcards in a row.
     if (entry.isWildcard && !entry.isEncoreRound) {
-      return active[Math.floor(Math.random() * active.length)];
+      const counts = {};
+      active.forEach(p => { counts[p] = 0; });
+      let lastWildcardSpeaker = null;
+      for (let i = 0; i < session.cursor; i++) {
+        const q = session.queue[i];
+        if (!q || q.kind !== "card" || !q.dealt || !q.speaker) continue;
+        if (q.isWildcard && !q.isEncoreRound) {
+          if (Object.prototype.hasOwnProperty.call(counts, q.speaker)) {
+            counts[q.speaker]++;
+          }
+          lastWildcardSpeaker = q.speaker;
+        }
+      }
+      const minCount = Math.min(...active.map(p => counts[p]));
+      let pool = active.filter(p => counts[p] === minCount);
+      if (lastWildcardSpeaker && pool.length > 1) {
+        pool = pool.filter(p => p !== lastWildcardSpeaker);
+      }
+      return pool[Math.floor(Math.random() * pool.length)];
     }
 
     // 2. Start of a regular round (or start of a 1-round Party Encore lap): always begin with Player 1
@@ -1845,6 +1864,10 @@
     const isClassic = state.homeTab === "classic";
     const isParty = state.homeTab === "party";
     const isEditions = state.homeTab === "editions";
+    const tabBarEl = $("homeTabBar");
+    if (tabBarEl) {
+      tabBarEl.style.setProperty("--tab-index", isParty ? "1" : (isEditions ? "2" : "0"));
+    }
     $("tabClassic").classList.toggle("active", isClassic);
     $("tabParty").classList.toggle("active", isParty);
     $("tabEditions").classList.toggle("active", isEditions);
@@ -1856,6 +1879,10 @@
     setVis("homeEditionsPane", isEditions);
 
     const isQuick = state.arcPace === "quick";
+    const paceRowEl = $("arcPaceRow");
+    if (paceRowEl) {
+      paceRowEl.style.setProperty("--pace-index", isQuick ? "1" : "0");
+    }
     $("paceFullBtn").classList.toggle("active", !isQuick);
     $("paceQuickBtn").classList.toggle("active", isQuick);
 
@@ -1886,15 +1913,6 @@
       : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
 
     const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
-    const totalSeen = getTotalSeenCardCount();
-    const showNewNight = hasPausedArc || totalSeen > 0;
-    setVis("newNightBar", showNewNight);
-    if (showNewNight && $("newNightSummary")) {
-      const parts = [];
-      if (hasPausedArc) parts.push("Arc paused");
-      if (totalSeen > 0) parts.push(`${totalSeen} ${totalSeen === 1 ? "card" : "cards"} played`);
-      $("newNightSummary").textContent = parts.join(" • ");
-    }
     setVis("arcResumeBadge", hasPausedArc);
     setVis("restartArcBtn", hasPausedArc);
 
@@ -3160,7 +3178,23 @@
     toast(isOut ? `${playerName} rejoined` : `${playerName} sitting out`);
   }
 
+  function syncPlayersNewNightBar() {
+    const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
+    const totalSeen = getTotalSeenCardCount();
+    const hasActivePlay = !!session;
+    const showNewNight = hasPausedArc || totalSeen > 0 || hasActivePlay;
+    setVis("newNightBar", showNewNight);
+    if (showNewNight && $("newNightSummary")) {
+      const parts = [];
+      if (hasPausedArc) parts.push("Classic Arc paused");
+      if (totalSeen > 0) parts.push(`${totalSeen} ${totalSeen === 1 ? "card" : "cards"} played`);
+      if (parts.length === 0 && hasActivePlay) parts.push("Active game session");
+      $("newNightSummary").textContent = parts.join(" • ");
+    }
+  }
+
   function renderPlayersModal() {
+    syncPlayersNewNightBar();
     const list = $("playersModalList");
     if (state.players.length === 0) {
       list.innerHTML = `<div style="text-align:center;color:var(--ink-muted);font-size:0.86rem;padding:24px 8px;">No friends added yet. Add names to personalize prompts, pace full table rounds, and unlock Table Vote.</div>`;
@@ -3885,7 +3919,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.1", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.4", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -3931,9 +3965,21 @@
   }
 
   function bindEvents() {
-    on("tabClassic", "click", () => { state.homeTab = "classic"; saveState(); renderHome(); });
-    on("tabParty", "click", () => { state.homeTab = "party"; saveState(); renderHome(); });
-    on("tabEditions", "click", () => { state.homeTab = "editions"; saveState(); renderHome(); });
+    const switchHomeTab = (tabName, paneId) => {
+      if (state.homeTab === tabName) return;
+      state.homeTab = tabName;
+      saveState();
+      renderHome();
+      const pane = $(paneId);
+      if (pane) {
+        pane.classList.remove("pane-enter");
+        void pane.offsetWidth;
+        pane.classList.add("pane-enter");
+      }
+    };
+    on("tabClassic", "click", () => switchHomeTab("classic", "homeClassicPane"));
+    on("tabParty", "click", () => switchHomeTab("party", "homePartyPane"));
+    on("tabEditions", "click", () => switchHomeTab("editions", "homeEditionsPane"));
 
     const applyArcSettingsChange = updaterFn => {
       const run = () => { updaterFn(); state.guidedSession = null; saveState(); renderHome(); };
@@ -4263,6 +4309,8 @@
     on("importBackupFile", "change", e => { const file = e.target.files && e.target.files[0]; if (file) importBackupJsonFile(file); e.target.value = ""; });
 
     on("openNewNightBtn", "click", () => {
+      const hasPlayers = state.players.length > 0;
+      setVis("newNightClearPlayersWrap", hasPlayers);
       if ($("newNightClearPlayersChk")) $("newNightClearPlayersChk").checked = false;
       openModal("newNightModal");
     });
@@ -4270,10 +4318,11 @@
     on("newNightCloseBtn", "click", closeNewNight);
     on("newNightCancelBtn", "click", closeNewNight);
     on("newNightConfirmBtn", "click", () => {
-      const clearPlayers = !!($("newNightClearPlayersChk") && $("newNightClearPlayersChk").checked);
+      const clearPlayers = state.players.length > 0 && !!($("newNightClearPlayersChk") && $("newNightClearPlayersChk").checked);
       state.seen = {};
       state.guidedSession = null;
       state.focusPairMemory = {};
+      session = null;
       if (clearPlayers) {
         state.players = [];
         state.sittingOut = [];
@@ -4281,8 +4330,15 @@
       }
       saveState();
       closeModal("newNightModal");
+      showView("home");
       renderHome();
-      toast(clearPlayers ? "New night ready — decks & table cleared" : "New night ready — all decks reset");
+      if (clearPlayers) {
+        renderPlayersModal();
+        if ($("playerInput")) setTimeout(() => $("playerInput").focus(), 45);
+      } else {
+        closeModal("playersModal");
+      }
+      toast(clearPlayers ? "New night ready — add tonight's group" : "New night ready — all decks reset");
     });
 
     on("resetSeenBtn", "click", () => {
@@ -4390,10 +4446,57 @@
     }, { passive: true });
   }
 
+  function dismissAppSplash() {
+    const splash = $("appSplash");
+    if (!splash) return;
+
+    // Skip web splash automatically if wrapped inside native Capacitor (.ipa)
+    if (window.Capacitor) {
+      splash.remove();
+      return;
+    }
+
+    const reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const minHoldMs = reducedMotion ? 80 : 380;
+    const startTs = performance.now ? performance.now() : Date.now();
+    let dismissed = false;
+
+    const finishDismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      splash.classList.add("is-leaving");
+      setTimeout(() => {
+        if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+      }, reducedMotion ? 160 : 400);
+    };
+
+    const scheduleAfterMinHold = () => {
+      const now = performance.now ? performance.now() : Date.now();
+      const remaining = Math.max(0, minHoldMs - (now - startTs));
+      setTimeout(finishDismiss, remaining);
+    };
+
+    // Wait briefly for web fonts (max 450ms) so Fraunces & Jakarta paint cleanly before reveal
+    const fontReady = (document.fonts && document.fonts.ready)
+      ? Promise.race([document.fonts.ready, new Promise(res => setTimeout(res, 450))])
+      : Promise.resolve();
+
+    fontReady.then(scheduleAfterMinHold).catch(scheduleAfterMinHold);
+    // Hard safety ceiling so splash can never stall
+    setTimeout(finishDismiss, 1400);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     loadState();
     populateCustomDeckSelect();
     bindEvents();
     renderHome();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if ($("homeTabBar")) $("homeTabBar").classList.add("anim-ready");
+        if ($("arcPaceRow")) $("arcPaceRow").classList.add("anim-ready");
+      });
+    });
+    dismissAppSplash();
   });
 })();
