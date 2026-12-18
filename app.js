@@ -4,7 +4,7 @@
   // =====================================================================
   // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
   // =====================================================================
-  const APP_VERSION = "2.6.10";
+  const APP_VERSION = "2.6.11";
   const STORAGE_KEY = "befriend_v24_state";
   const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
   const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
