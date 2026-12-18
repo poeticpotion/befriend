@@ -3919,7 +3919,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.4", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.5", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -4457,7 +4457,7 @@
     }
 
     const reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const minHoldMs = reducedMotion ? 80 : 380;
+    const minHoldMs = reducedMotion ? 60 : 180;
     const startTs = performance.now ? performance.now() : Date.now();
     let dismissed = false;
 

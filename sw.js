@@ -1,5 +1,5 @@
-const CACHE_NAME = "befriend-v2.6.4";
-const NETWORK_TIMEOUT_MS = 2500;
+const CACHE_NAME = "befriend-v2.6.5";
+const NETWORK_TIMEOUT_MS = 3500;
 
 const CORE_ASSETS = [
   "./",
@@ -66,34 +66,46 @@ self.addEventListener("fetch", event => {
               return resp;
             })
             .catch(() => cached);
-          return cached || networkFetch;
+          if (cached) {
+            event.waitUntil(networkFetch);
+            return cached;
+          }
+          return networkFetch;
         })
       )
     );
     return;
   }
 
-  // Same-origin app files: Network-first with 2.5s timeout so iOS PWAs never hang
-  // on a stalled wake-up connection, falling back immediately to cache.
+  // Same-origin app files: Stale-While-Revalidate so iOS PWAs boot instantaneously
+  // from cache (~5ms, no white network stall) while refreshing silently in the background.
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetchWithTimeout(req, NETWORK_TIMEOUT_MS)
-        .then(resp => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+      caches.open(CACHE_NAME).then(cache =>
+        cache.match(req).then(cached => {
+          const networkUpdate = fetchWithTimeout(req, NETWORK_TIMEOUT_MS)
+            .then(resp => {
+              if (resp && resp.ok) {
+                cache.put(req, resp.clone());
+              }
+              return resp;
+            })
+            .catch(() => null);
+
+          if (cached) {
+            event.waitUntil(networkUpdate);
+            return cached;
           }
-          return resp;
-        })
-        .catch(() =>
-          caches.match(req).then(cached => {
-            if (cached) return cached;
+
+          return networkUpdate.then(resp => {
+            if (resp) return resp;
             if (req.mode === "navigate") {
-              return caches.match("./index.html").then(idx => idx || caches.match("./"));
+              return cache.match("./index.html").then(idx => idx || cache.match("./"));
             }
             return new Response("", { status: 503, statusText: "Offline" });
-          })
-        )
+          });
+        })
+      )
     );
   }
 });
