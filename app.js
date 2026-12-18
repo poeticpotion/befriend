@@ -4,7 +4,7 @@
   // =====================================================================
   // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
   // =====================================================================
-  const APP_VERSION = "2.6.8";
+  const APP_VERSION = "2.6.10";
   const STORAGE_KEY = "befriend_v24_state";
   const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
   const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
@@ -1940,8 +1940,8 @@
 
     $("heroTitle").textContent = isQuick ? "Play the Quick Arc" : "Play the Full Arc";
     $("heroDesc").innerHTML = isQuick
-      ? `A brisk ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, with gates to add rounds or draw <strong>The Final Card</strong>.`
-      : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
+      ? `A brisk ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, with gates to add rounds or draw <strong>The Keepsake</strong>.`
+      : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, closing with <strong>The Keepsake</strong> &amp; <strong>After Hours</strong>.`;
 
     const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
     setVis("arcResumeBadge", hasPausedArc);
@@ -2656,7 +2656,7 @@
         ? `START DECK &rarr;`
         : `START LEVEL ${(item && item.level) || 1} &rarr;`;
     }
-    else if (stageMode === "gate") $("nextBtn").innerHTML = item && item.isPreFinal ? `THE FINAL CARD &rarr;` : `NEXT LEVEL &rarr;`;
+    else if (stageMode === "gate") $("nextBtn").innerHTML = item && item.isPreFinal ? `THE KEEPSAKE &rarr;` : `NEXT LEVEL &rarr;`;
     else if (stageMode === "final") $("nextBtn").innerHTML = `NIGHT SUMMARY &rarr;`;
     else if (stageMode === "complete") $("nextBtn").innerHTML = session.mode === "arc" ? `END NIGHT &rarr;` : `BACK TO DECKS &rarr;`;
     else $("nextBtn").innerHTML = `NEXT CARD &rarr;`;
@@ -2796,12 +2796,12 @@
     $("gateSub").textContent = "ROUND COMPLETE";
     $("gateTitle").textContent = "One More Round?";
     $("gateDesc").textContent = item.isPreFinal
-      ? "Stay for another round, or move on to The Final Card."
+      ? "Stay for another round, or move on to The Keepsake."
       : `Stay for another round, or move on to Level ${item.nextLevel}.`;
 
     $("gateAddRoundBtn").textContent = "+1 MORE ROUND";
     $("gateAdvanceBtn").innerHTML = item.isPreFinal
-      ? `DRAW THE FINAL CARD &rarr;`
+      ? `DRAW THE KEEPSAKE &rarr;`
       : `ADVANCE TO LEVEL ${item.nextLevel} &rarr;`;
     setStage("gate");
   }
