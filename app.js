@@ -75,6 +75,7 @@
   function defaultState() {
     return {
       homeTab: "classic",
+      theme: "auto",
       arcPace: "full",
       customRoundsPerLevel: null,
       includeWildcards: true,
@@ -245,6 +246,7 @@
 
       if (!Array.isArray(state.usedDigIds)) state.usedDigIds = [];
       if (state.homeTab !== "classic" && state.homeTab !== "party" && state.homeTab !== "editions") state.homeTab = "classic";
+      if (state.theme !== "auto" && state.theme !== "light" && state.theme !== "dark") state.theme = "auto";
       if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
       state.duoTableVoteManualAllow = !!state.duoTableVoteManualAllow;
 
@@ -374,6 +376,34 @@
     if (sec) {
       sec.classList.remove("visible");
       sec.style.display = "none";
+    }
+  }
+
+  function isSystemDarkPreferred() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+
+  function applyTheme() {
+    const mode = (state && (state.theme === "light" || state.theme === "dark" || state.theme === "auto")) ? state.theme : "auto";
+    const resolvedDark = mode === "dark" || (mode === "auto" && isSystemDarkPreferred());
+    const resolved = resolvedDark ? "dark" : "light";
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.colorScheme = resolved;
+    const meta = $("themeColorMeta");
+    if (meta) meta.setAttribute("content", resolvedDark ? "#19070b" : "#5c1118");
+    renderThemeControls(mode, resolved);
+  }
+
+  function renderThemeControls(mode = state.theme || "auto", resolved = document.documentElement.dataset.theme || "light") {
+    document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+      const choice = btn.getAttribute("data-theme-choice");
+      btn.classList.toggle("active", choice === mode);
+      btn.setAttribute("aria-pressed", choice === mode ? "true" : "false");
+    });
+    const badge = $("themeModeBadge");
+    if (badge) {
+      badge.textContent = mode === "auto" ? `Auto (${resolved === "dark" ? "Dark" : "Light"})` : (mode === "dark" ? "Dark" : "Light");
+      badge.className = "key-badge " + (resolved === "dark" ? "saved" : "unset");
     }
   }
 
@@ -3919,7 +3949,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.5", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.7", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -3942,6 +3972,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(incoming));
         loadState();
         saveState();
+        applyTheme();
         renderGeminiKeyStatus();
         renderStarredList();
         renderCustomCardsList();
@@ -4304,6 +4335,24 @@
       renderCustomCardsList();
     });
 
+    document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const choice = btn.getAttribute("data-theme-choice");
+        if (choice !== "auto" && choice !== "light" && choice !== "dark") return;
+        state.theme = choice;
+        saveState();
+        applyTheme();
+        toast(choice === "auto" ? "Theme: Auto (follows system)" : (choice === "dark" ? "Dark Mode: Midnight Merlot" : "Light Mode: Classic Crimson"));
+      });
+    });
+
+    if (window.matchMedia) {
+      const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+      const onSystemThemeChange = () => { if (state.theme === "auto") applyTheme(); };
+      if (typeof darkMq.addEventListener === "function") darkMq.addEventListener("change", onSystemThemeChange);
+      else if (typeof darkMq.addListener === "function") darkMq.addListener(onSystemThemeChange);
+    }
+
     on("exportBackupBtn", "click", exportBackupJson);
     on("importBackupBtn", "click", () => $("importBackupFile").click());
     on("importBackupFile", "change", e => { const file = e.target.files && e.target.files[0]; if (file) importBackupJsonFile(file); e.target.value = ""; });
@@ -4450,8 +4499,11 @@
     const splash = $("appSplash");
     if (!splash) return;
 
-    // Skip web splash automatically if wrapped inside native Capacitor (.ipa)
-    if (window.Capacitor) {
+    // Skip web splash in standalone PWA mode (iOS already shows native launch PNG) or Capacitor (.ipa)
+    const isStandalone = !!(window.navigator && window.navigator.standalone)
+      || !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      || document.documentElement.dataset.standalone === "true";
+    if (window.Capacitor || isStandalone) {
       splash.remove();
       return;
     }
@@ -4488,6 +4540,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     loadState();
+    applyTheme();
     populateCustomDeckSelect();
     bindEvents();
     renderHome();

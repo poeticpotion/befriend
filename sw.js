@@ -1,4 +1,4 @@
-const CACHE_NAME = "befriend-v2.6.5";
+const CACHE_NAME = "befriend-v2.6.7";
 const NETWORK_TIMEOUT_MS = 3500;
 
 const CORE_ASSETS = [
