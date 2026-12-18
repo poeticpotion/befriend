@@ -1,13 +1,13 @@
-const CACHE_NAME = "befriend-v2.6.7";
+const CACHE_NAME = "befriend-v2.6.8";
 const NETWORK_TIMEOUT_MS = 3500;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./decks.js",
-  "./editions.js",
-  "./app.js",
+  "./styles.css?v=2.6.8",
+  "./decks.js?v=2.6.8",
+  "./editions.js?v=2.6.8",
+  "./app.js?v=2.6.8",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -52,6 +52,12 @@ self.addEventListener("fetch", event => {
 
   // Never cache live Gemini API requests
   if (url.hostname === "generativelanguage.googleapis.com") return;
+
+  // Always bypass cache for explicit live update checks (?nocache=...) or sw.js
+  if (url.origin === self.location.origin && (url.searchParams.has("nocache") || url.pathname.endsWith("/sw.js"))) {
+    event.respondWith(fetch(req, { cache: "no-store" }));
+    return;
+  }
 
   // Cache-first with background refresh for Google Fonts (offline typography)
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {

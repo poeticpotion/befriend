@@ -85,10 +85,11 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: calc(14px + env(safe-area-inset-top)) 0 12px;
+  margin: 0 calc(-16px - env(safe-area-inset-right)) 0 calc(-16px - env(safe-area-inset-left));
+  padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 12px calc(16px + env(safe-area-inset-left));
   background: var(--top-bar-bg);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .top-bar:not(.is-play) .top-bar-left { display: none !important; }
@@ -1560,4 +1561,9 @@ html[data-theme="dark"] .field-input option,
 html[data-theme="dark"] .field-input optgroup {
   background: #221216;
   color: #f6ede4;
+}
+
+html[data-theme="dark"] .wildcard-left input[type="checkbox"],
+html[data-theme="dark"] .custom-adult-chk input[type="checkbox"] {
+  accent-color: var(--accent);
 }

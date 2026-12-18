@@ -4,6 +4,7 @@
   // =====================================================================
   // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
   // =====================================================================
+  const APP_VERSION = "2.6.8";
   const STORAGE_KEY = "befriend_v24_state";
   const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
   const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
@@ -3948,8 +3949,96 @@
   // =====================================================================
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
+  function compareSemver(a, b) {
+    const pa = String(a || "0").split(".").map(n => parseInt(n, 10) || 0);
+    const pb = String(b || "0").split(".").map(n => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const da = pa[i] || 0;
+      const db = pb[i] || 0;
+      if (da !== db) return da > db ? 1 : -1;
+    }
+    return 0;
+  }
+
+  async function purgeAppCachesAndReload(toastMsg = "Refreshing app from GitHub...") {
+    toast(toastMsg);
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter(k => k.startsWith("befriend-")).map(k => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(() => {})));
+      }
+    } catch (_) {}
+    setTimeout(() => {
+      window.location.reload();
+    }, 260);
+  }
+
+  async function checkForAppUpdate() {
+    const btn = $("checkUpdateBtn");
+    const badge = $("appUpdateBadge");
+    const statusEl = $("appUpdateStatus");
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner" style="margin-right:6px;"></span>Checking...`;
+    }
+    if (statusEl) statusEl.textContent = "Checking GitHub Pages for a newer version...";
+
+    try {
+      const resp = await fetch(`./sw.js?nocache=${Date.now()}`, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const swText = await resp.text();
+      const match = swText.match(/CACHE_NAME\s*=\s*["']befriend-v([0-9.]+)["']/);
+      const remoteVersion = match ? match[1] : null;
+
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(() => {})));
+      }
+
+      if (remoteVersion && compareSemver(remoteVersion, APP_VERSION) > 0) {
+        if (badge) {
+          badge.textContent = `V${remoteVersion} READY`;
+          badge.className = "key-badge saved";
+        }
+        if (statusEl) {
+          statusEl.textContent = `New version V${remoteVersion} found (you have V${APP_VERSION}). Updating now...`;
+        }
+        await purgeAppCachesAndReload(`Updating to V${remoteVersion}...`);
+        return;
+      }
+
+      if (badge) {
+        badge.textContent = `V${APP_VERSION} LATEST`;
+        badge.className = "key-badge saved";
+      }
+      if (statusEl) {
+        statusEl.textContent = `You're on the latest version (V${APP_VERSION}). Tap Refresh Cache if styles look stale.`;
+      }
+      toast(`Up to date (V${APP_VERSION})`);
+    } catch (_) {
+      if (badge) {
+        badge.textContent = "OFFLINE";
+        badge.className = "key-badge unset";
+      }
+      if (statusEl) {
+        statusEl.textContent = "Couldn't reach GitHub right now. Check your connection and try again.";
+      }
+      toast("Offline — couldn't check for updates");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Check for Update";
+      }
+    }
+  }
+
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.7", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: APP_VERSION, exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -4352,6 +4441,16 @@
       if (typeof darkMq.addEventListener === "function") darkMq.addEventListener("change", onSystemThemeChange);
       else if (typeof darkMq.addListener === "function") darkMq.addListener(onSystemThemeChange);
     }
+
+    on("checkUpdateBtn", "click", checkForAppUpdate);
+    on("forceRefreshBtn", "click", () => {
+      openConfirm({
+        title: "Refresh Cached App Files?",
+        message: "Downloads a fresh copy of Befriend's styles, decks, and scripts from GitHub. Your players, starred cards, custom cards, and Gemini key stay completely safe.",
+        confirmLabel: "Refresh Now",
+        onConfirm: () => purgeAppCachesAndReload("Refreshing app files...")
+      });
+    });
 
     on("exportBackupBtn", "click", exportBackupJson);
     on("importBackupBtn", "click", () => $("importBackupFile").click());

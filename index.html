@@ -8,7 +8,7 @@
   <script>
     (function () {
       try {
-        var raw = localStorage.getItem("befriend_v2_state");
+        var raw = localStorage.getItem("befriend_v24_state");
         var saved = raw ? JSON.parse(raw) : null;
         var mode = (saved && (saved.theme === "light" || saved.theme === "dark" || saved.theme === "auto")) ? saved.theme : "auto";
         var isDark = mode === "dark" || (mode === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -71,7 +71,7 @@
       pointer-events: none;
     }
   </style>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2.6.8" />
 </head>
 <body>
   <!-- NATIVE-STYLE BRANDED ENTRANCE SPLASH -->
@@ -510,12 +510,23 @@
             <button id="importBackupBtn" type="button" class="btn-outline" style="padding:10px 10px;font-size:0.74rem;">Import Backup</button>
           </div>
           <input id="importBackupFile" type="file" accept=".json,application/json" hidden class="hidden" />
-          <button id="resetSeenBtn" type="button" class="btn-outline btn-full" style="color:var(--accent);border-color:rgba(92,17,24,0.28);">Reset All Seen History</button>
+          <button id="resetSeenBtn" type="button" class="btn-outline btn-full" style="color:var(--accent);border-color:var(--accent-border);">Reset All Seen History</button>
+        </div>
+        <div class="settings-box">
+          <div class="settings-box-head">
+            <div class="eyebrow">APP UPDATES</div>
+            <span id="appUpdateBadge" class="key-badge unset">V2.6.8</span>
+          </div>
+          <div id="appUpdateStatus" style="font-size:0.78rem;color:var(--ink-muted);line-height:1.4;">Fetch the latest GitHub release and refresh cached app files. Your players, starred cards, and custom cards stay safe.</div>
+          <div style="display:flex;gap:8px;">
+            <button id="checkUpdateBtn" type="button" class="btn-primary" style="flex:1;padding:10px 14px;font-size:0.75rem;">Check for Update</button>
+            <button id="forceRefreshBtn" type="button" class="btn-outline" style="padding:10px 12px;font-size:0.75rem;">Refresh Cache</button>
+          </div>
         </div>
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.7</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.8</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>
@@ -585,9 +596,9 @@
 
   <div id="toastEl" hidden class="toast hidden"></div>
 
-  <script src="./decks.js" defer></script>
-  <script src="./editions.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./decks.js?v=2.6.8" defer></script>
+  <script src="./editions.js?v=2.6.8" defer></script>
+  <script src="./app.js?v=2.6.8" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
