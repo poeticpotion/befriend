@@ -91,6 +91,7 @@
       rigSpacing: 2,
       starredIds: [],
       seen: {},
+      cardSpeakers: {},
       customCards: {},
       generatedCards: {},
       geminiApiKey: "",
@@ -188,6 +189,18 @@
       }
 
       if (!state.seen || typeof state.seen !== "object") state.seen = {};
+      if (!state.cardSpeakers || typeof state.cardSpeakers !== "object" || Array.isArray(state.cardSpeakers)) {
+        state.cardSpeakers = {};
+      } else {
+        Object.keys(state.cardSpeakers).forEach(cid => {
+          const arr = state.cardSpeakers[cid];
+          if (!Array.isArray(arr)) {
+            delete state.cardSpeakers[cid];
+          } else {
+            state.cardSpeakers[cid] = Array.from(new Set(arr.map(n => String(n || "").trim().toLowerCase()).filter(Boolean)));
+          }
+        });
+      }
       if (!state.customCards || typeof state.customCards !== "object") state.customCards = {};
       if (!state.generatedCards || typeof state.generatedCards !== "object") state.generatedCards = {};
       // Migrate any legacy d13 custom/AI cards into d08 as adult: true
@@ -381,7 +394,7 @@
   }
 
   function isAnyModalOpen() {
-    return ["playersModal", "wildcardsModal", "settingsModal", "confirmModal", "standingsModal"].some(id => {
+    return ["playersModal", "wildcardsModal", "settingsModal", "newNightModal", "confirmModal", "standingsModal"].some(id => {
       const el = $(id);
       return el && !el.hidden && !el.classList.contains("hidden");
     });
@@ -497,6 +510,88 @@
   function resetLevelSeen(level) {
     getLevelDecks(level).forEach(d => { state.seen[d.id] = []; });
     saveState();
+  }
+
+  function normalizeSpeakerKey(name) {
+    return String(name || "").trim().toLowerCase();
+  }
+
+  function hasSpeakerAnsweredCard(cardId, speaker) {
+    if (!cardId || !speaker || !state.cardSpeakers) return false;
+    const key = normalizeSpeakerKey(speaker);
+    if (!key) return false;
+    const arr = state.cardSpeakers[cardId];
+    return Array.isArray(arr) && arr.includes(key);
+  }
+
+  function recordCardSpeaker(cardId, speaker) {
+    if (!cardId || !speaker) return;
+    const key = normalizeSpeakerKey(speaker);
+    if (!key) return;
+    if (!state.cardSpeakers || typeof state.cardSpeakers !== "object") state.cardSpeakers = {};
+    if (!Array.isArray(state.cardSpeakers[cardId])) state.cardSpeakers[cardId] = [];
+    if (!state.cardSpeakers[cardId].includes(key)) {
+      state.cardSpeakers[cardId].push(key);
+    }
+    // Once every currently active player has answered this card, trim active players
+    // down to just the most recent speaker (preserving any other groups' names) so
+    // future replays can cycle cleanly without giving the same person back-to-back repeats.
+    const activeKeys = getActivePlayers().map(normalizeSpeakerKey).filter(Boolean);
+    if (activeKeys.length >= 2 && activeKeys.every(ak => state.cardSpeakers[cardId].includes(ak))) {
+      const activeSet = new Set(activeKeys);
+      state.cardSpeakers[cardId] = state.cardSpeakers[cardId].filter(k => !activeSet.has(k) || k === key);
+    }
+  }
+
+  function swapForFreshSpeakerCardIfNeeded(entry) {
+    if (!session || !Array.isArray(session.queue) || !entry || !entry.cardId || !entry.speaker || entry.deckId === "d08") {
+      return;
+    }
+    if (!hasSpeakerAnsweredCard(entry.cardId, entry.speaker)) return;
+
+    const reservedRigs = getReservedRigCardIds(session);
+    for (let i = session.cursor + 1; i < session.queue.length; i++) {
+      const q = session.queue[i];
+      if (!q || q.kind !== "card" || q.dealt || !q.cardId || q.deckId === "d08") continue;
+      if (reservedRigs.has(q.cardId)) continue;
+      if (session.mode === "arc") {
+        if (!!q.isWildcard !== !!entry.isWildcard) continue;
+        if (!entry.isWildcard && q.level !== entry.level) continue;
+      }
+      if (hasSpeakerAnsweredCard(q.cardId, entry.speaker)) continue;
+
+      // Swap card payloads so current speaker gets a fresh-to-them card
+      // and the original card stays queued for the next player.
+      const tmp = {
+        cardId: entry.cardId,
+        deckId: entry.deckId,
+        source: entry.source,
+        digKey: entry.digKey,
+        isAdult: entry.isAdult
+      };
+      entry.cardId = q.cardId;
+      entry.deckId = q.deckId;
+      entry.source = q.source;
+      entry.digKey = q.digKey;
+      entry.isAdult = q.isAdult;
+
+      q.cardId = tmp.cardId;
+      q.deckId = tmp.deckId;
+      q.source = tmp.source;
+      q.digKey = tmp.digKey;
+      q.isAdult = tmp.isAdult;
+      return;
+    }
+  }
+
+  function getTotalSeenCardCount() {
+    let total = 0;
+    DECKS.forEach(d => {
+      const seenSet = getSeenSet(d.id);
+      const validIds = new Set(getDeckCards(d.id, true).map(c => c.id));
+      seenSet.forEach(cid => { if (validIds.has(cid)) total++; });
+    });
+    return total;
   }
 
   // =====================================================================
@@ -1109,20 +1204,30 @@
     );
     const reservedRigs = getReservedRigCardIds();
 
+    const pickForSpeaker = (pool, weighted = false) => {
+      const speakerFresh = (entry && entry.speaker)
+        ? pool.filter(c => !hasSpeakerAnsweredCard(c.id, entry.speaker))
+        : pool;
+      const target = speakerFresh.length > 0 ? speakerFresh : pool;
+      return weighted
+        ? efraimidisSpirakisOrder(target)[0]
+        : target[Math.floor(Math.random() * target.length)];
+    };
+
     const unseenFresh = allSide.filter(c => !seenSet.has(c.id) && !usedInSession.has(c.id) && !reservedRigs.has(c.id));
     if (unseenFresh.length > 0) {
-      return { card: unseenFresh[Math.floor(Math.random() * unseenFresh.length)], rig: null };
+      return { card: pickForSpeaker(unseenFresh, false), rig: null };
     }
     const seenFresh = allSide.filter(c => !usedInSession.has(c.id) && !reservedRigs.has(c.id));
     if (seenFresh.length > 0) {
-      return { card: efraimidisSpirakisOrder(seenFresh)[0], rig: null };
+      return { card: pickForSpeaker(seenFresh, true), rig: null };
     }
     const anyNonReserved = allSide.filter(c => !reservedRigs.has(c.id));
     if (anyNonReserved.length > 0) {
-      return { card: efraimidisSpirakisOrder(anyNonReserved)[0], rig: null };
+      return { card: pickForSpeaker(anyNonReserved, true), rig: null };
     }
     if (allSide.length > 0) {
-      return { card: efraimidisSpirakisOrder(allSide)[0], rig: null };
+      return { card: pickForSpeaker(allSide, true), rig: null };
     }
     return {
       card: {
@@ -1781,6 +1886,15 @@
       : `A guided ${roundsPerLevel}-round-per-level arc through <strong>Glimpses</strong>, <strong>Bonds</strong>, and <strong>Depths</strong>, closing with <strong>The Final Card</strong> &amp; <strong>After Hours</strong>.`;
 
     const hasPausedArc = !!(state.guidedSession && state.guidedSession.active);
+    const totalSeen = getTotalSeenCardCount();
+    const showNewNight = hasPausedArc || totalSeen > 0;
+    setVis("newNightBar", showNewNight);
+    if (showNewNight && $("newNightSummary")) {
+      const parts = [];
+      if (hasPausedArc) parts.push("Arc paused");
+      if (totalSeen > 0) parts.push(`${totalSeen} ${totalSeen === 1 ? "card" : "cards"} played`);
+      $("newNightSummary").textContent = parts.join(" • ");
+    }
     setVis("arcResumeBadge", hasPausedArc);
     setVis("restartArcBtn", hasPausedArc);
 
@@ -2251,6 +2365,7 @@
         entry.rigId = rigMatch.rig.id;
         rigOverride = buildRigOverride(rigMatch.rig, entry.speaker);
       } else {
+        if (!wasDealt) swapForFreshSpeakerCardIfNeeded(entry);
         const found = entry.cardId ? findCardById(entry.cardId) : null;
         card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", adult: false };
       }
@@ -2275,7 +2390,10 @@
       }
 
       if (!wasDealt) {
-        if (entry.cardId) markSeen(entry.deckId, entry.cardId);
+        if (entry.cardId) {
+          markSeen(entry.deckId, entry.cardId);
+          recordCardSpeaker(entry.cardId, entry.speaker);
+        }
         entry.dealt = true;
         if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
         if (rigMatch) recordRigFired(rigMatch.rig.id);
@@ -2306,7 +2424,10 @@
     item.targetName = res.target;
 
     if (!item.dealt) {
-      if (item.cardId) markSeen("d08", item.cardId);
+      if (item.cardId) {
+        markSeen("d08", item.cardId);
+        recordCardSpeaker(item.cardId, item.speaker);
+      }
       item.dealt = true;
       if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
       if (rig) recordRigFired(rig.id);
@@ -3764,7 +3885,7 @@
   // 12. BACKUP / RESTORE (.JSON)
   // =====================================================================
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.0", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "Befriend", version: "2.6.1", exportedAt: new Date().toISOString(), state }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -4141,12 +4262,35 @@
     on("importBackupBtn", "click", () => $("importBackupFile").click());
     on("importBackupFile", "change", e => { const file = e.target.files && e.target.files[0]; if (file) importBackupJsonFile(file); e.target.value = ""; });
 
+    on("openNewNightBtn", "click", () => {
+      if ($("newNightClearPlayersChk")) $("newNightClearPlayersChk").checked = false;
+      openModal("newNightModal");
+    });
+    const closeNewNight = () => closeModal("newNightModal");
+    on("newNightCloseBtn", "click", closeNewNight);
+    on("newNightCancelBtn", "click", closeNewNight);
+    on("newNightConfirmBtn", "click", () => {
+      const clearPlayers = !!($("newNightClearPlayersChk") && $("newNightClearPlayersChk").checked);
+      state.seen = {};
+      state.guidedSession = null;
+      state.focusPairMemory = {};
+      if (clearPlayers) {
+        state.players = [];
+        state.sittingOut = [];
+        pruneFocusPairsAndMemory();
+      }
+      saveState();
+      closeModal("newNightModal");
+      renderHome();
+      toast(clearPlayers ? "New night ready — decks & table cleared" : "New night ready — all decks reset");
+    });
+
     on("resetSeenBtn", "click", () => {
       openConfirm({
         title: "Reset All Seen History?",
-        message: `Clears seen progress across all ${DECKS.length} decks, clears any paused Classic Arc, and resets Focus Pair reciprocity memory. Your players, Gemini key, starred cards, and custom cards stay safe.`,
+        message: `Clears seen progress across all ${DECKS.length} decks, clears any paused Classic Arc, and resets Focus Pair reciprocity & per-player repeat memory. Your players, Gemini key, starred cards, and custom cards stay safe.`,
         confirmLabel: "Reset All History",
-        onConfirm: () => { state.seen = {}; state.guidedSession = null; state.focusPairMemory = {}; saveState(); renderHome(); toast("All seen history reset"); }
+        onConfirm: () => { state.seen = {}; state.cardSpeakers = {}; state.guidedSession = null; state.focusPairMemory = {}; saveState(); renderHome(); toast("All seen & repeat history reset"); }
       });
     });
 
@@ -4177,7 +4321,7 @@
     on("confirmCancelBtn", "click", cancelConfirm);
     on("confirmOkBtn", "click", () => { const fn = confirmAction; confirmAction = null; closeModal("confirmModal"); if (fn) fn(); });
 
-    ["playersModal", "wildcardsModal", "settingsModal", "confirmModal", "standingsModal"].forEach(id => {
+    ["playersModal", "wildcardsModal", "settingsModal", "newNightModal", "confirmModal", "standingsModal"].forEach(id => {
       on(id, "click", e => { if (e.target === $(id)) closeModal(id); });
     });
 
@@ -4190,7 +4334,7 @@
 
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
-        ["confirmModal", "standingsModal", "settingsModal", "wildcardsModal", "playersModal"].forEach(id => {
+        ["confirmModal", "newNightModal", "standingsModal", "settingsModal", "wildcardsModal", "playersModal"].forEach(id => {
           const el = $(id);
           if (el && !el.hidden && !el.classList.contains("hidden")) closeModal(id);
         });

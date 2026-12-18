@@ -1,4 +1,5 @@
-const CACHE_NAME = "befriend-v2.6.0";
+const CACHE_NAME = "befriend-v2.6.1";
+const NETWORK_TIMEOUT_MS = 2500;
 
 const CORE_ASSETS = [
   "./",
@@ -14,10 +15,19 @@ const CORE_ASSETS = [
   "./apple-touch-icon.png"
 ];
 
+function fetchWithTimeout(req, timeoutMs) {
+  if (typeof AbortController === "undefined") {
+    return fetch(req);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(req, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(CORE_ASSETS))
+      .then(cache => Promise.allSettled(CORE_ASSETS.map(url => cache.add(url))))
       .then(() => self.skipWaiting())
   );
 });
@@ -63,11 +73,11 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Same-origin app files: Network-first so deck/logic edits appear immediately,
-  // falling back cleanly to cache when offline.
+  // Same-origin app files: Network-first with 2.5s timeout so iOS PWAs never hang
+  // on a stalled wake-up connection, falling back immediately to cache.
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetchWithTimeout(req, NETWORK_TIMEOUT_MS)
         .then(resp => {
           if (resp && resp.ok) {
             const copy = resp.clone();
@@ -78,7 +88,9 @@ self.addEventListener("fetch", event => {
         .catch(() =>
           caches.match(req).then(cached => {
             if (cached) return cached;
-            if (req.mode === "navigate") return caches.match("./index.html");
+            if (req.mode === "navigate") {
+              return caches.match("./index.html").then(idx => idx || caches.match("./"));
+            }
             return new Response("", { status: 503, statusText: "Offline" });
           })
         )

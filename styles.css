@@ -1153,3 +1153,59 @@ select.field-input {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* New Night subtle bar & modal */
+.new-night-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px 7px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.20);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin: -4px 0 14px;
+}
+.new-night-summary {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-white-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.new-night-btn {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(212, 160, 86, 0.18);
+  border: 1px solid rgba(212, 160, 86, 0.45);
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.new-night-box {
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(92, 17, 24, 0.16);
+}
+.new-night-box.safe {
+  background: var(--surface-cream);
+  border-color: var(--border-tan);
+}
+.new-night-copy {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.44;
+  color: var(--ink-primary);
+}
