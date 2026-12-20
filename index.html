@@ -71,7 +71,7 @@
       pointer-events: none;
     }
   </style>
-  <link rel="stylesheet" href="./styles.css?v=2.6.18" />
+  <link rel="stylesheet" href="./styles.css?v=2.6.19" />
 </head>
 <body>
   <!-- NATIVE-STYLE BRANDED ENTRANCE SPLASH -->
@@ -450,6 +450,21 @@
           </div>
         </div>
 
+        <div class="settings-box">
+          <div class="settings-box-head">
+            <div class="eyebrow">SWAPS PER LEVEL</div>
+            <span id="swapLimitBadge" class="key-badge saved">1 / Level</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--ink-muted);line-height:1.4;">How many swaps each player gets per level (or per standalone deck). Regular cards &amp; standalone decks roll a Swap Toll; Arc wildcards swap free.</div>
+          <div class="seg-row seg-row-5" role="group" aria-label="Swaps per level per player">
+            <button type="button" class="seg-btn active" data-swap-limit="1"><span>1</span><small>Default</small></button>
+            <button type="button" class="seg-btn" data-swap-limit="2"><span>2</span><small>/ Lvl</small></button>
+            <button type="button" class="seg-btn" data-swap-limit="3"><span>3</span><small>/ Lvl</small></button>
+            <button type="button" class="seg-btn" data-swap-limit="5"><span>5</span><small>/ Lvl</small></button>
+            <button type="button" class="seg-btn" data-swap-limit="0"><span>&infin;</span><small>No Limit</small></button>
+          </div>
+        </div>
+
         <div id="geminiSettingsBox" class="settings-box">
           <div class="settings-box-head">
             <div class="eyebrow">GEMINI AI CARD EXPANSION</div>
@@ -483,7 +498,7 @@
             <button type="button" class="token-chip" data-insert-token="[Friend A]">+ Friend A</button>
             <button type="button" class="token-chip" data-insert-token="[Friend B]">+ Friend B</button>
             <button id="tokenBlankBtn" type="button" class="token-chip hidden" data-insert-token="______">+ Blank</button>
-            <button id="tokenLocksInBtn" type="button" class="token-chip hidden" data-insert-token="[Friend] locks in">+ Locks in</button>
+            <button id="tokenLocksInBtn" type="button" class="token-chip hidden" data-insert-token="Lock in your">+ Lock in</button>
           </div>
           <textarea id="customPromptInput" rows="2" class="field-input" placeholder="Write a prompt or tap a tag above..."></textarea>
           <div id="customTodWrap" hidden class="hidden" style="display:flex;flex-direction:column;gap:8px;">
@@ -518,7 +533,7 @@
         <div class="settings-box">
           <div class="settings-box-head">
             <div class="eyebrow">APP UPDATES</div>
-            <span id="appUpdateBadge" class="key-badge unset">V2.6.18</span>
+            <span id="appUpdateBadge" class="key-badge unset">V2.6.19</span>
           </div>
           <div id="appUpdateStatus" style="font-size:0.78rem;color:var(--ink-muted);line-height:1.4;">Fetch the latest GitHub release and refresh cached app files. Your players, starred cards, and custom cards stay safe.</div>
           <div style="display:flex;gap:8px;">
@@ -529,7 +544,7 @@
       </div>
 
       <div class="modal-foot">
-        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.18</div>
+        <div id="settingsVersionFooter" class="micro tap-target" style="color:var(--ink-muted);padding:4px 8px 4px 0;">BEFRIEND // V2.6.19</div>
         <button id="settingsDoneBtn" type="button" class="btn-primary" style="padding:10px 18px;">Done</button>
       </div>
     </div>
@@ -599,9 +614,9 @@
 
   <div id="toastEl" hidden class="toast hidden"></div>
 
-  <script src="./decks.js?v=2.6.18" defer></script>
-  <script src="./editions.js?v=2.6.18" defer></script>
-  <script src="./app.js?v=2.6.18" defer></script>
+  <script src="./decks.js?v=2.6.19" defer></script>
+  <script src="./editions.js?v=2.6.19" defer></script>
+  <script src="./app.js?v=2.6.19" defer></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

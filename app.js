@@ -4,7 +4,7 @@
   // =====================================================================
   // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
   // =====================================================================
-  const APP_VERSION = "2.6.18";
+  const APP_VERSION = "2.6.19";
   const STORAGE_KEY = "befriend_v24_state";
   const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
   const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
@@ -102,6 +102,7 @@
       theme: "auto",
       arcPace: "full",
       customRoundsPerLevel: null,
+      swapsPerLevel: 1,
       includeWildcards: true,
       wildcardCadence: "balanced",
       wildcardDecks: ALL_WILDCARD_IDS.slice(),
@@ -315,6 +316,8 @@
       if (state.homeTab !== "classic" && state.homeTab !== "party" && state.homeTab !== "editions") state.homeTab = "classic";
       if (state.theme !== "auto" && state.theme !== "light" && state.theme !== "dark") state.theme = "auto";
       if (state.arcPace !== "full" && state.arcPace !== "quick") state.arcPace = "full";
+      const parsedSwapLimit = Number(state.swapsPerLevel);
+      state.swapsPerLevel = [0, 1, 2, 3, 5].includes(parsedSwapLimit) ? parsedSwapLimit : 1;
       state.duoTableVoteManualAllow = !!state.duoTableVoteManualAllow;
 
       if (state.guidedSession) {
@@ -333,6 +336,9 @@
           if (typeof gs.rigJitter !== "number") gs.rigJitter = 0;
           if (typeof gs.maxCursor !== "number" || gs.maxCursor < 0) {
             gs.maxCursor = Math.max(0, gs.cursor);
+          }
+          if (!gs.swapUsage || typeof gs.swapUsage !== "object" || Array.isArray(gs.swapUsage)) {
+            gs.swapUsage = {};
           }
           gs.queue.forEach(q => {
             if (!q || typeof q !== "object") return;
@@ -530,6 +536,21 @@
     if (badge) {
       badge.textContent = mode === "auto" ? `Auto (${resolved === "dark" ? "Dark" : "Light"})` : (mode === "dark" ? "Dark" : "Light");
       badge.className = "key-badge " + (resolved === "dark" ? "saved" : "unset");
+    }
+  }
+
+  function renderSwapLimitControls() {
+    const lim = [0, 1, 2, 3, 5].includes(Number(state.swapsPerLevel)) ? Number(state.swapsPerLevel) : 1;
+    document.querySelectorAll("[data-swap-limit]").forEach(btn => {
+      const val = Number(btn.getAttribute("data-swap-limit"));
+      const active = val === lim;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const badge = $("swapLimitBadge");
+    if (badge) {
+      badge.textContent = lim === 0 ? "Unlimited" : `${lim} / Level`;
+      badge.className = "key-badge " + (lim === 0 ? "unset" : "saved");
     }
   }
 
@@ -2021,7 +2042,7 @@
     } else if (deckId === "d08") {
       formatInstruction = `Return a JSON array of EXACTLY 7 objects, each with {"type": "truth" or "dare", "text": "..."} (include 4 truths and 3 dares). Truths should be candid, spicy, socially fun confessions; Dares must be immediate, table-friendly in-person dares (never unsafe). Use [Friend] naturally in several dares or truths.`;
     } else if (deckId === "d09") {
-      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST begin with "[Friend] locks in ..." and challenge the table to guess a specific everyday preference, habit, or secret answer of [Friend].`;
+      formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST address the active player directly (begin with "Lock in ..." or "Silently pick ...") and challenge the rest of the table to guess a specific everyday preference, habit, or secret answer of theirs. Do NOT use [Friend].`;
     } else if (deckId === "d10") {
       formatInstruction = `Return a JSON array of EXACTLY 7 strings. Every string MUST be a punchy fill-in-the-blank sentence starter containing "______" (6 underscores). Optionally reference [Friend] on 1-2 cards.`;
     } else if (deckId === "d11") {
@@ -2658,7 +2679,9 @@
       const picked = drawOrderedCardsFromPool(pool, 1, usedIds)[0] || drawOrderedCardsFromPool(pool, 1, new Set())[0];
       if (picked) {
         if (picked.id) usedIds.add(picked.id);
-        newEntries.push(createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, useWildcard, null));
+        const ahEntry = createCardQueueEntry(picked, 3, startIdx + newEntries.length + 1, useWildcard, null);
+        ahEntry.isAfterHours = true;
+        newEntries.push(ahEntry);
       }
     }
 
@@ -2710,7 +2733,7 @@
         currentLevel: 1, turnCursor: 0,
         queue: buildClassicArcQueue(state.arcPace, rpl),
         cursor: 0, mindScores: {},
-        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0, maxCursor: 0
+        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0, maxCursor: 0, swapUsage: {}
       };
       saveState();
     } else {
@@ -2726,7 +2749,8 @@
       lastRigCardTurn: typeof state.guidedSession.lastRigCardTurn === "number" ? state.guidedSession.lastRigCardTurn : -999,
       dealtCardCount: typeof state.guidedSession.dealtCardCount === "number" ? state.guidedSession.dealtCardCount : 0,
       rigJitter: typeof state.guidedSession.rigJitter === "number" ? state.guidedSession.rigJitter : 0,
-      maxCursor: typeof state.guidedSession.maxCursor === "number" ? state.guidedSession.maxCursor : (state.guidedSession.cursor || 0)
+      maxCursor: typeof state.guidedSession.maxCursor === "number" ? state.guidedSession.maxCursor : (state.guidedSession.cursor || 0),
+      swapUsage: (state.guidedSession.swapUsage && typeof state.guidedSession.swapUsage === "object" && !Array.isArray(state.guidedSession.swapUsage)) ? state.guidedSession.swapUsage : {}
     };
     pendingDealAnim = "next";
     showView("play");
@@ -2745,7 +2769,7 @@
         queue: deckId === "d08"
           ? allCards.map((_, idx) => createCardQueueEntry(makeTodSlotCard(), null, idx + 1, false, null))
           : efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, deck.level || null, idx + 1, false, null)),
-        cursor: allCards.length, maxCursor: allCards.length, mindScores: {},
+        cursor: allCards.length, maxCursor: allCards.length, mindScores: {}, swapUsage: {},
         rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
@@ -2780,7 +2804,7 @@
     session = {
       mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, maxCursor: 0, mindScores: {},
+      cursor: 0, maxCursor: 0, mindScores: {}, swapUsage: {},
       rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
@@ -2813,7 +2837,7 @@
       session = {
         mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
         queue: wrapped.map((c, idx) => createCardQueueEntry(c, level, idx + 1, false, null)),
-        cursor: wrapped.length, maxCursor: wrapped.length, mindScores: {},
+        cursor: wrapped.length, maxCursor: wrapped.length, mindScores: {}, swapUsage: {},
         rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
@@ -2831,7 +2855,7 @@
     session = {
       mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, maxCursor: 0, mindScores: {},
+      cursor: 0, maxCursor: 0, mindScores: {}, swapUsage: {},
       rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
@@ -2851,6 +2875,8 @@
       state.guidedSession.dealtCardCount = session.dealtCardCount;
       state.guidedSession.rigJitter = session.rigJitter;
       state.guidedSession.maxCursor = typeof session.maxCursor === "number" ? session.maxCursor : session.cursor;
+      if (!session.swapUsage || typeof session.swapUsage !== "object" || Array.isArray(session.swapUsage)) session.swapUsage = {};
+      state.guidedSession.swapUsage = session.swapUsage;
       const cur = getCurrentQueueItem();
       if (cur && cur.level) state.guidedSession.currentLevel = cur.level;
       saveState();
@@ -2860,6 +2886,14 @@
   function getCurrentQueueItem() {
     if (!session || session.cursor < 0 || session.cursor >= session.queue.length) return null;
     return session.queue[session.cursor];
+  }
+
+  function getMindReaderTargetForCard(rawCardText, entry) {
+    // Active player locks in their own secret by default; preserve legacy custom/AI cards that explicitly use [Friend]
+    if (typeof rawCardText === "string" && /\[Friend\]/i.test(rawCardText)) {
+      return (entry && (entry.targetName || entry.speaker)) || "Current Player";
+    }
+    return (entry && entry.speaker) || "Current Player";
   }
 
   function dealCardEntryIfNeeded(entry, forceNewSpeaker = false) {
@@ -2983,7 +3017,7 @@
       if (entry.deckId === "d09" && (!entry.mindState || forceNewSpeaker)) {
         entry.mindState = {
           beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
-          target: entry.targetName || entry.speaker || "Friend"
+          target: getMindReaderTargetForCard(card && card.text, entry)
         };
       }
 
@@ -3268,7 +3302,7 @@
       return {
         badge: "PARTY MODE",
         cue: "LOCK A SECRET \u2022 GUESS & SCORE",
-        brief: "One friend locks in a secret answer while the table guesses out loud. Nail it for +1 point, or face the stakes."
+        brief: "On your turn, lock in a secret answer while everyone else guesses out loud. Nail it for +1 point, or face the stakes."
       };
     }
     if (deck.id === "d12") {
@@ -3687,6 +3721,66 @@
     return true;
   }
 
+  function ensureSessionSwapUsage(targetSession = session) {
+    if (!targetSession) return {};
+    if (!targetSession.swapUsage || typeof targetSession.swapUsage !== "object" || Array.isArray(targetSession.swapUsage)) {
+      targetSession.swapUsage = {};
+    }
+    return targetSession.swapUsage;
+  }
+
+  function isEntryAfterFinalInQueue(entry) {
+    if (!session || !Array.isArray(session.queue) || !entry) return false;
+    const finalIdx = session.queue.findIndex(q => q && q.kind === "final");
+    if (finalIdx === -1) return false;
+    const idx = session.queue.indexOf(entry);
+    return idx > finalIdx;
+  }
+
+  function getSwapBucketForEntry(entry) {
+    if (!session || !entry) return { key: "standalone", label: "this deck" };
+    if (session.mode === "arc") {
+      if (entry.isAfterHours || entry.isEncoreRound || isEntryAfterFinalInQueue(entry)) {
+        return { key: "AH", label: "After Hours" };
+      }
+      const lvl = entry.level || 1;
+      return { key: `L${lvl}`, label: `Level ${lvl}` };
+    }
+    return {
+      key: "standalone",
+      label: session.levelId ? `Level ${session.levelId}` : "this deck"
+    };
+  }
+
+  function getSwapSpeakerKey(entry) {
+    const key = normalizeSpeakerKey(entry && entry.speaker);
+    return key || "__table__";
+  }
+
+  function getSwapsUsedForEntry(entry) {
+    if (!session || !entry) return 0;
+    const usage = ensureSessionSwapUsage(session);
+    const bucket = getSwapBucketForEntry(entry);
+    const spKey = getSwapSpeakerKey(entry);
+    const map = usage[bucket.key];
+    return (map && typeof map === "object") ? Math.max(0, Number(map[spKey]) || 0) : 0;
+  }
+
+  function getSwapsRemainingForEntry(entry) {
+    const lim = [0, 1, 2, 3, 5].includes(Number(state.swapsPerLevel)) ? Number(state.swapsPerLevel) : 1;
+    if (lim === 0) return Infinity;
+    return Math.max(0, lim - getSwapsUsedForEntry(entry));
+  }
+
+  function recordSwapUsedForEntry(entry) {
+    if (!session || !entry) return;
+    const usage = ensureSessionSwapUsage(session);
+    const bucket = getSwapBucketForEntry(entry);
+    const spKey = getSwapSpeakerKey(entry);
+    if (!usage[bucket.key] || typeof usage[bucket.key] !== "object") usage[bucket.key] = {};
+    usage[bucket.key][spKey] = (Number(usage[bucket.key][spKey]) || 0) + 1;
+  }
+
   function syncCardSwapButton(entry) {
     const btn = $("cardSwapBtn");
     const label = $("cardSwapBtnLabel");
@@ -3694,13 +3788,14 @@
     if (entry && entry.deckId === "d08") {
       setVis("cardSwapBtn", false);
       btn.disabled = true;
-      btn.classList.remove("swapped");
+      btn.classList.remove("swapped", "limit-hit");
       return;
     }
     if (entry && entry.swapped) {
       setVis("cardSwapBtn", true);
       btn.disabled = true;
       btn.classList.add("swapped");
+      btn.classList.remove("limit-hit");
       label.textContent = "Swapped";
       btn.setAttribute("aria-label", "Swap already used this turn");
       return;
@@ -3708,25 +3803,41 @@
     if (!isCardSwapAllowedForEntry(entry)) {
       setVis("cardSwapBtn", false);
       btn.disabled = true;
-      btn.classList.remove("swapped");
+      btn.classList.remove("swapped", "limit-hit");
       return;
     }
     const hasReplacement = !!findSwapReplacementCandidate(entry);
     if (!hasReplacement) {
       setVis("cardSwapBtn", false);
       btn.disabled = true;
-      btn.classList.remove("swapped");
+      btn.classList.remove("swapped", "limit-hit");
+      return;
+    }
+    const remaining = getSwapsRemainingForEntry(entry);
+    if (remaining <= 0) {
+      const bucket = getSwapBucketForEntry(entry);
+      setVis("cardSwapBtn", true);
+      btn.disabled = true;
+      btn.classList.add("swapped", "limit-hit");
+      label.textContent = "0 Left";
+      btn.setAttribute("aria-label", `No swaps left for ${bucket.label}`);
       return;
     }
     setVis("cardSwapBtn", true);
     btn.disabled = false;
-    btn.classList.remove("swapped");
+    btn.classList.remove("swapped", "limit-hit");
     label.textContent = "Swap";
     btn.setAttribute("aria-label", doesSwapIncurToll(entry) ? "Swap card for a random Swap Toll" : "Swap wildcard");
   }
 
   function executeSwapForEntry(entry) {
     if (!session || !isCardSwapAllowedForEntry(entry) || entry.swapped) return;
+    if (getSwapsRemainingForEntry(entry) <= 0) {
+      const bucket = getSwapBucketForEntry(entry);
+      const who = entry.speaker ? `${entry.speaker} has` : "You have";
+      toast(`${who} no swaps left for ${bucket.label}`);
+      return;
+    }
     const picked = findSwapReplacementCandidate(entry);
     if (!picked || !picked.card) {
       toast("No other card available to swap in this deck");
@@ -3870,6 +3981,7 @@
     entry.swapped = true;
     entry.swapToll = toll;
     if (toll) state.lastSwapTollId = toll.id;
+    recordSwapUsedForEntry(entry);
 
     // 6. Install blind replacement card & clear card-specific transient state
     entry.rigId = null;
@@ -3924,7 +4036,7 @@
     if (entry.deckId === "d09") {
       entry.mindState = {
         beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
-        target: entry.targetName || speaker || "Friend"
+        target: getMindReaderTargetForCard(newCard.text || "", entry)
       };
     }
 
@@ -3943,6 +4055,13 @@
   function promptSwapCurrentCard() {
     const entry = getCurrentQueueItem();
     if (!entry || !isCardSwapAllowedForEntry(entry) || entry.swapped) return;
+    const bucket = getSwapBucketForEntry(entry);
+    const remaining = getSwapsRemainingForEntry(entry);
+    if (remaining <= 0) {
+      const who = entry.speaker ? `${entry.speaker} has` : "You have";
+      toast(`${who} no swaps left for ${bucket.label}`);
+      return;
+    }
     if (!findSwapReplacementCandidate(entry)) {
       toast("No other card available to swap in this deck");
       return;
@@ -3953,12 +4072,16 @@
         ? (canHitTod ? "this wildcard pool (can land on Truth or Dare)" : "this wildcard pool")
         : `Level ${entry.level || 1}`)
       : "this deck";
+    const lim = [0, 1, 2, 3, 5].includes(Number(state.swapsPerLevel)) ? Number(state.swapsPerLevel) : 1;
+    const quotaPrefix = lim > 0
+      ? `${entry.speaker ? `${entry.speaker} has` : "You have"} ${remaining} of ${lim} ${lim === 1 ? "swap" : "swaps"} left for ${bucket.label}. `
+      : "";
     const incurToll = doesSwapIncurToll(entry);
     openConfirm({
       title: incurToll ? "Swap This Card?" : "Swap Wildcard?",
       message: incurToll
-        ? `Draws a blind replacement from ${scopeLabel} and assigns a random Swap Toll punishment. Only 1 swap per turn — the skipped card stays in the deck for other players.`
-        : `Draws a free blind replacement from ${scopeLabel} with no Swap Toll. Only 1 swap per turn — the skipped card stays in the deck for other players.`,
+        ? `${quotaPrefix}Draws a blind replacement from ${scopeLabel} and assigns a random Swap Toll punishment. The skipped card stays in the deck for other players.`
+        : `${quotaPrefix}Draws a free blind replacement from ${scopeLabel} with no Swap Toll. The skipped card stays in the deck for other players.`,
       cancelLabel: "Keep Card",
       confirmLabel: incurToll ? "Accept Toll & Swap" : "Swap Card",
       onConfirm: () => executeSwapForEntry(entry)
@@ -4028,7 +4151,7 @@
         });
         on("mindSecretInput", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("mindLockBtn").click(); } });
       } else if (ms.beat === 2) {
-        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--accent);">&#128274; SECRET LOCKED &bull; MAKE YOUR GUESS OUT LOUD</div><div style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 10px;">Once everyone locks in their spoken guess, reveal the answer!</div><button id="mindRevealBtn" type="button" class="btn-primary btn-full" style="padding:11px 14px;font-size:0.75rem;">Reveal Secret Answer &rarr;</button></div>`;
+        mount.innerHTML = `<div class="interactive-zone" style="text-align:center;"><div class="micro" style="color:var(--accent);">&#128274; SECRET LOCKED &bull; MAKE YOUR GUESS OUT LOUD</div><div style="font-size:0.82rem;color:var(--ink-muted);margin:6px 0 10px;">Once everyone else makes their spoken guess, reveal the answer!</div><button id="mindRevealBtn" type="button" class="btn-primary btn-full" style="padding:11px 14px;font-size:0.75rem;">Reveal Secret Answer &rarr;</button></div>`;
         on("mindRevealBtn", "click", () => { ms.beat = 3; syncGuidedSession(); renderCardWidget(entry); });
       } else if (ms.beat === 3) {
         const activePlayers = getActivePlayers();
@@ -4422,6 +4545,7 @@
     // 5. Active session & paused guidedSession (avoid double-mutating shared references)
     const seenQueues = new Set();
     const seenScores = new Set();
+    const seenSwapUsage = new Set();
     [session, state.guidedSession].forEach(obj => {
       if (!obj || typeof obj !== "object") return;
       if (obj.mindScores && typeof obj.mindScores === "object" && !seenScores.has(obj.mindScores)) {
@@ -4430,6 +4554,17 @@
           obj.mindScores[newName] = (obj.mindScores[newName] || 0) + obj.mindScores[oldName];
           delete obj.mindScores[oldName];
         }
+      }
+      if (obj.swapUsage && typeof obj.swapUsage === "object" && !seenSwapUsage.has(obj.swapUsage)) {
+        seenSwapUsage.add(obj.swapUsage);
+        Object.keys(obj.swapUsage).forEach(bKey => {
+          const bMap = obj.swapUsage[bKey];
+          if (!bMap || typeof bMap !== "object") return;
+          if (Object.prototype.hasOwnProperty.call(bMap, oldLower)) {
+            bMap[newLower] = (Number(bMap[newLower]) || 0) + (Number(bMap[oldLower]) || 0);
+            delete bMap[oldLower];
+          }
+        });
       }
       if (Array.isArray(obj.queue) && !seenQueues.has(obj.queue)) {
         seenQueues.add(obj.queue);
@@ -4772,7 +4907,7 @@
       if ($("customPromptInput")) {
         let ph = "Write a prompt or tap a tag above...";
         if (deck && deck.customPlaceholder) ph = deck.customPlaceholder;
-        else if (deckId === "d09") ph = "e.g. [Friend] locks in their go-to comfort meal...";
+        else if (deckId === "d09") ph = "e.g. Lock in your go-to comfort meal. Can they guess it?";
         else if (deckId === "d10") ph = "e.g. The fastest way to win me over is ______.";
         $("customPromptInput").placeholder = ph;
       }
@@ -5382,6 +5517,7 @@
     hideHostFocusNow();
     $("geminiKeyInput").type = "password";
     $("geminiShowHideBtn").textContent = "Show";
+    renderSwapLimitControls();
     renderGeminiKeyStatus();
     syncCustomCardFields();
     renderStarredList();
@@ -5513,6 +5649,7 @@
         loadState();
         saveState();
         applyTheme();
+        renderSwapLimitControls();
         renderGeminiKeyStatus();
         renderStarredList();
         renderCustomCardsList();
@@ -5892,6 +6029,21 @@
       });
     });
 
+    document.querySelectorAll("[data-swap-limit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const val = Number(btn.getAttribute("data-swap-limit"));
+        if (![0, 1, 2, 3, 5].includes(val)) return;
+        state.swapsPerLevel = val;
+        saveState();
+        renderSwapLimitControls();
+        if (session && stageMode === "card") {
+          const cur = getCurrentQueueItem();
+          if (cur) syncCardSwapButton(cur);
+        }
+        toast(val === 0 ? "Swaps per level: Unlimited" : `Swaps per level: ${val} per player`);
+      });
+    });
+
     if (window.matchMedia) {
       const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
       const onSystemThemeChange = () => { if (state.theme === "auto") applyTheme(); };
@@ -6100,6 +6252,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     loadState();
     applyTheme();
+    renderSwapLimitControls();
     populateCustomDeckSelect();
     bindEvents();
     renderHome();

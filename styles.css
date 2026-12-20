@@ -1796,3 +1796,28 @@ html[data-theme="dark"] .pair-status-pill.is-off {
   #stageTod .prompt-body { padding: 2px 0 8px !important; font-size: 1.1rem; }
   #todSwapTollMount .swap-toll-box { margin: 0 0 6px; padding: 6px 10px; }
 }
+
+/* 5-OPTION SEGMENTED ROW (SWAPS PER LEVEL) */
+.seg-row.seg-row-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.seg-row.seg-row-5 .seg-btn {
+  padding: 7px 2px;
+  font-size: 0.76rem;
+}
+.seg-row.seg-row-5 .seg-btn small {
+  font-size: 0.54rem;
+}
+.swap-btn.limit-hit {
+  background: var(--surface-cream);
+  border-color: var(--border-tan);
+  color: var(--ink-muted);
+  opacity: 0.62;
+}
+html[data-theme="dark"] .swap-btn.limit-hit {
+  background: rgba(255, 240, 232, 0.04);
+  border-color: rgba(246, 237, 228, 0.12);
+  color: var(--ink-muted);
+  opacity: 0.58;
+}
