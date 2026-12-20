@@ -4,7 +4,7 @@
   // =====================================================================
   // 1. CONSTANTS & DECK REFERENCES (DATA LOADED FROM decks.js)
   // =====================================================================
-  const APP_VERSION = "2.6.11";
+  const APP_VERSION = "2.6.18";
   const STORAGE_KEY = "befriend_v24_state";
   const LEGACY_V23_STORAGE_KEY = "befriend_v23_state";
   const ALL_WILDCARD_IDS = ["d07", "d08", "d09", "d10", "d11", "d12"];
@@ -73,6 +73,29 @@
     };
   }
 
+  const SWAP_TOLLS = [
+    {
+      id: "bonus_followup",
+      title: "Bonus Follow-Up",
+      text: "Anyone at the table gets to ask you one extra question after you answer."
+    },
+    {
+      id: "quick_gamble",
+      title: "Quick Gamble",
+      text: "Let the table invent a quick 15-second dare on the spot."
+    },
+    {
+      id: "real_receipt",
+      title: "Real Receipt",
+      text: "No vague answers on this card — give a specific story, name, or example."
+    },
+    {
+      id: "honest_score",
+      title: "Honest Score",
+      text: "After you answer, the table rates it out of 10 — under 7 means one follow-up question."
+    }
+  ];
+
   function defaultState() {
     return {
       homeTab: "classic",
@@ -88,12 +111,16 @@
       sittingOut: [],
       focusPairs: [],
       focusBias: 0.45,
+      focusPairBiases: {},
       focusPairMemory: {},
+      focusPairStats: {},
       riggedCards: [],
       rigSpacing: 2,
       starredIds: [],
       seen: {},
       cardSpeakers: {},
+      skippedCards: {},
+      lastSwapTollId: null,
       customCards: {},
       generatedCards: {},
       geminiApiKey: "",
@@ -168,8 +195,32 @@
 
       if (!Array.isArray(state.focusPairs)) state.focusPairs = [];
       if (![0.3, 0.45, 0.6].includes(state.focusBias)) state.focusBias = 0.45;
+      if (!state.focusPairBiases || typeof state.focusPairBiases !== "object" || Array.isArray(state.focusPairBiases)) {
+        state.focusPairBiases = {};
+      } else {
+        Object.keys(state.focusPairBiases).forEach(k => {
+          const v = Number(state.focusPairBiases[k]);
+          if (![0.3, 0.45, 0.6].includes(v)) state.focusPairBiases[k] = state.focusBias;
+          else state.focusPairBiases[k] = v;
+        });
+      }
       if (!state.focusPairMemory || typeof state.focusPairMemory !== "object" || Array.isArray(state.focusPairMemory)) {
         state.focusPairMemory = {};
+      }
+      if (!state.focusPairStats || typeof state.focusPairStats !== "object" || Array.isArray(state.focusPairStats)) {
+        state.focusPairStats = {};
+      } else {
+        Object.keys(state.focusPairStats).forEach(k => {
+          const st = state.focusPairStats[k];
+          if (!st || typeof st !== "object") {
+            delete state.focusPairStats[k];
+          } else {
+            state.focusPairStats[k] = {
+              boosts: Math.max(0, Number(st.boosts) || 0),
+              matches: Math.max(0, Number(st.matches) || 0)
+            };
+          }
+        });
       }
       if (!Array.isArray(state.riggedCards)) state.riggedCards = [];
       if (![1, 2, 3].includes(Number(state.rigSpacing))) state.rigSpacing = 2;
@@ -202,6 +253,21 @@
             state.cardSpeakers[cid] = Array.from(new Set(arr.map(n => String(n || "").trim().toLowerCase()).filter(Boolean)));
           }
         });
+      }
+      if (!state.skippedCards || typeof state.skippedCards !== "object" || Array.isArray(state.skippedCards)) {
+        state.skippedCards = {};
+      } else {
+        Object.keys(state.skippedCards).forEach(cid => {
+          const arr = state.skippedCards[cid];
+          if (!Array.isArray(arr)) {
+            delete state.skippedCards[cid];
+          } else {
+            state.skippedCards[cid] = Array.from(new Set(arr.map(n => String(n || "").trim().toLowerCase()).filter(Boolean)));
+          }
+        });
+      }
+      if (typeof state.lastSwapTollId !== "string" || !SWAP_TOLLS.some(t => t.id === state.lastSwapTollId)) {
+        state.lastSwapTollId = null;
       }
       if (!state.customCards || typeof state.customCards !== "object") state.customCards = {};
       if (!state.generatedCards || typeof state.generatedCards !== "object") state.generatedCards = {};
@@ -265,9 +331,27 @@
             gs.dealtCardCount = gs.queue.filter(q => q && q.kind === "card" && q.dealt).length;
           }
           if (typeof gs.rigJitter !== "number") gs.rigJitter = 0;
+          if (typeof gs.maxCursor !== "number" || gs.maxCursor < 0) {
+            gs.maxCursor = Math.max(0, gs.cursor);
+          }
+          gs.queue.forEach(q => {
+            if (!q || typeof q !== "object") return;
+            if (typeof q.digPrompt === "string" && q.digPrompt) q.digPrompt = decodeHtmlEntities(q.digPrompt);
+            if (typeof q.resolvedPlain === "string" && q.resolvedPlain) q.resolvedPlain = decodeHtmlEntities(q.resolvedPlain);
+          });
           ensurePreFinalGate(gs);
         }
       }
+      // Clean stray markdown/entities from previously saved Gemini AI cards
+      Object.keys(state.generatedCards || {}).forEach(did => {
+        if (!Array.isArray(state.generatedCards[did])) return;
+        state.generatedCards[did].forEach(c => {
+          if (!c || typeof c !== "object") return;
+          if (typeof c.text === "string") c.text = cleanAiCardText(c.text);
+          if (typeof c.truth === "string") c.truth = cleanAiCardText(c.truth);
+          if (typeof c.dare === "string") c.dare = cleanAiCardText(c.dare);
+        });
+      });
 
       if (migratedFromV23) saveState();
     } catch (_) {
@@ -332,6 +416,7 @@
   let savedCardsTab = "custom";
   let savedCardsDeckFilter = "all";
   let plusFiveLoading = false;
+  let editingPlayerIdx = null;
   const expandedClassicLevels = new Set();
   let cachedDiscoveredModel = "";
 
@@ -360,6 +445,46 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
+
+  function decodeHtmlEntities(str) {
+    let out = String(str ?? "");
+    for (let pass = 0; pass < 2; pass++) {
+      const next = out
+        .replace(/&#(\d+);/g, (m, n) => {
+          const code = parseInt(n, 10);
+          return (code >= 32 && code <= 1114111) ? String.fromCodePoint(code) : m;
+        })
+        .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => {
+          const code = parseInt(h, 16);
+          return (code >= 32 && code <= 1114111) ? String.fromCodePoint(code) : m;
+        })
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&");
+      if (next === out) break;
+      out = next;
+    }
+    return out;
+  }
+
+  function cleanAiCardText(str) {
+    let out = decodeHtmlEntities(String(str ?? "")).trim();
+    out = out.replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, "").trim();
+    if (out.length >= 2 && ((out.startsWith('"') && out.endsWith('"')) || (out.startsWith("“") && out.endsWith("”")))) {
+      const inner = out.slice(1, -1).trim();
+      if (inner && !inner.includes('"')) out = inner;
+    }
+    out = out
+      .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
+      .replace(/(^|[^_])__([^_\n]+?)__(?=[^_]|$)/g, "$1$2")
+      .replace(/(^|[^*])\*([^*\n]+?)\*(?=[^*]|$)/g, "$1$2")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    return out;
+  }
 
   function toast(msg) {
     const el = $("toastEl");
@@ -422,6 +547,7 @@
     }
     setVis(id, false);
     if (id === "settingsModal") hideHostFocusNow();
+    if (id === "playersModal") editingPlayerIdx = null;
   }
 
   function isAnyModalOpen() {
@@ -533,13 +659,27 @@
     if (!state.seen[deckId].includes(cardId)) state.seen[deckId].push(cardId);
   }
 
+  function clearSkippedForDeckIds(deckIds) {
+    if (!state.skippedCards || typeof state.skippedCards !== "object") return;
+    const cardIdSet = new Set();
+    deckIds.forEach(did => {
+      getDeckCards(did, true).forEach(c => { if (c && c.id) cardIdSet.add(c.id); });
+    });
+    Object.keys(state.skippedCards).forEach(cid => {
+      if (cardIdSet.has(cid)) delete state.skippedCards[cid];
+    });
+  }
+
   function resetSingleDeckSeen(deckId) {
     state.seen[deckId] = [];
+    clearSkippedForDeckIds([deckId]);
     saveState();
   }
 
   function resetLevelSeen(level) {
-    getLevelDecks(level).forEach(d => { state.seen[d.id] = []; });
+    const ids = getLevelDecks(level).map(d => d.id);
+    ids.forEach(did => { state.seen[did] = []; });
+    clearSkippedForDeckIds(ids);
     saveState();
   }
 
@@ -574,11 +714,45 @@
     }
   }
 
+  function hasSpeakerSkippedCard(cardId, speaker) {
+    if (!cardId || !speaker || !state.skippedCards) return false;
+    const key = normalizeSpeakerKey(speaker);
+    if (!key) return false;
+    const arr = state.skippedCards[cardId];
+    return Array.isArray(arr) && arr.includes(key);
+  }
+
+  function recordCardSkipped(cardId, speaker) {
+    if (!cardId || !speaker) return;
+    const key = normalizeSpeakerKey(speaker);
+    if (!key) return;
+    if (!state.skippedCards || typeof state.skippedCards !== "object") state.skippedCards = {};
+    if (!Array.isArray(state.skippedCards[cardId])) state.skippedCards[cardId] = [];
+    if (!state.skippedCards[cardId].includes(key)) {
+      state.skippedCards[cardId].push(key);
+    }
+  }
+
+  function releaseCardSpeakerAndSeen(deckId, cardId, speaker) {
+    if (!cardId || !speaker) return;
+    const key = normalizeSpeakerKey(speaker);
+    if (!key || !state.cardSpeakers || !Array.isArray(state.cardSpeakers[cardId])) return;
+    const hadSpeaker = state.cardSpeakers[cardId].includes(key);
+    if (!hadSpeaker) return;
+    state.cardSpeakers[cardId] = state.cardSpeakers[cardId].filter(k => k !== key);
+    if (state.cardSpeakers[cardId].length === 0) {
+      delete state.cardSpeakers[cardId];
+      if (deckId && Array.isArray(state.seen[deckId])) {
+        state.seen[deckId] = state.seen[deckId].filter(id => id !== cardId);
+      }
+    }
+  }
+
   function swapForFreshSpeakerCardIfNeeded(entry) {
     if (!session || !Array.isArray(session.queue) || !entry || !entry.cardId || !entry.speaker || entry.deckId === "d08") {
       return;
     }
-    if (!hasSpeakerAnsweredCard(entry.cardId, entry.speaker)) return;
+    if (!hasSpeakerAnsweredCard(entry.cardId, entry.speaker) && !hasSpeakerSkippedCard(entry.cardId, entry.speaker)) return;
 
     const reservedRigs = getReservedRigCardIds(session);
     for (let i = session.cursor + 1; i < session.queue.length; i++) {
@@ -589,7 +763,7 @@
         if (!!q.isWildcard !== !!entry.isWildcard) continue;
         if (!entry.isWildcard && q.level !== entry.level) continue;
       }
-      if (hasSpeakerAnsweredCard(q.cardId, entry.speaker)) continue;
+      if (hasSpeakerAnsweredCard(q.cardId, entry.speaker) || hasSpeakerSkippedCard(q.cardId, entry.speaker)) continue;
 
       // Swap card payloads so current speaker gets a fresh-to-them card
       // and the original card stays queued for the next player.
@@ -650,7 +824,7 @@
     }
   }
 
-  function stepClockwiseFromSpeaker(lastSpeaker) {
+  function stepClockwiseFromSpeaker(lastSpeaker, fallbackCursor = null) {
     const active = getActivePlayers();
     if (active.length === 0) return "";
     if (active.length === 1) return active[0];
@@ -663,6 +837,15 @@
     if (fullIdx !== -1) {
       for (let step = 1; step <= N; step++) {
         const idx = (fullIdx + step) % N;
+        if (!outSet.has(all[idx])) {
+          if (session) session.turnCursor = (idx + 1) % N;
+          return all[idx];
+        }
+      }
+    } else if (typeof fallbackCursor === "number" && N > 0) {
+      const start = ((fallbackCursor % N) + N) % N;
+      for (let step = 0; step < N; step++) {
+        const idx = (start + step) % N;
         if (!outSet.has(all[idx])) {
           if (session) session.turnCursor = (idx + 1) % N;
           return all[idx];
@@ -747,7 +930,7 @@
       }
     }
 
-    return stepClockwiseFromSpeaker(prevRegular.speaker);
+    return stepClockwiseFromSpeaker(prevRegular.speaker, session.turnCursor);
   }
 
   function peekNextTableSpeaker() {
@@ -761,8 +944,20 @@
       pair => Array.isArray(pair) && pair.length === 2 && pair[0] !== pair[1] && valid.has(pair[0]) && valid.has(pair[1])
     );
     const activeKeys = new Set(state.focusPairs.map(([a, b]) => canonicalPairKey(a, b)));
+    if (!state.focusPairBiases || typeof state.focusPairBiases !== "object") state.focusPairBiases = {};
+    if (!state.focusPairStats || typeof state.focusPairStats !== "object") state.focusPairStats = {};
+    activeKeys.forEach(k => {
+      const b = Number(state.focusPairBiases[k]);
+      if (![0.3, 0.45, 0.6].includes(b)) state.focusPairBiases[k] = state.focusBias || 0.45;
+    });
+    Object.keys(state.focusPairBiases).forEach(k => {
+      if (!activeKeys.has(k)) delete state.focusPairBiases[k];
+    });
     Object.keys(state.focusPairMemory || {}).forEach(k => {
       if (!activeKeys.has(k)) delete state.focusPairMemory[k];
+    });
+    Object.keys(state.focusPairStats).forEach(k => {
+      if (!activeKeys.has(k)) delete state.focusPairStats[k];
     });
     if (!Array.isArray(state.riggedCards)) state.riggedCards = [];
     state.riggedCards = state.riggedCards.filter(rig => {
@@ -914,6 +1109,7 @@
       if (!activeSet.has(rig.pair[0]) || !activeSet.has(rig.pair[1])) continue;
       if (!doesRigMatchScope(rig, entry, todType)) continue;
       if (!doesRigMatchRecipient(rig, entry.speaker, active)) continue;
+      if (hasSpeakerSkippedCard(rig.cardId, entry.speaker)) continue;
       const found = findCardById(rig.cardId);
       if (!found) continue;
       return { rig, card: found.card };
@@ -937,6 +1133,7 @@
       if (!Array.isArray(rig.pair) || rig.pair.length !== 2) return false;
       if (!activePairKeys.has(canonicalPairKey(rig.pair[0], rig.pair[1]))) return false;
       if (!activeSet.has(rig.pair[0]) || !activeSet.has(rig.pair[1])) return false;
+      if (hasSpeakerSkippedCard(rig.cardId, entry.speaker)) return false;
       return doesRigMatchRecipient(rig, entry.speaker, active) && !!findCardById(rig.cardId);
     });
   }
@@ -958,16 +1155,326 @@
     session.rigJitter = Math.random() < 0.5 ? 0 : 1;
   }
 
+  function cloneFocusPairMemory(memObj) {
+    const out = {};
+    if (!memObj || typeof memObj !== "object") return out;
+    Object.keys(memObj).forEach(k => {
+      const m = memObj[k];
+      if (!m || typeof m !== "object") return;
+      out[k] = {
+        owedSpeaker: m.owedSpeaker || null,
+        cooldownTargets: Array.isArray(m.cooldownTargets) ? m.cooldownTargets.slice() : [],
+        lastABFirst: m.lastABFirst || null
+      };
+    });
+    return out;
+  }
+
+  function cloneFocusPairStats(statsObj) {
+    const out = {};
+    if (!statsObj || typeof statsObj !== "object") return out;
+    Object.keys(statsObj).forEach(k => {
+      const s = statsObj[k];
+      if (!s || typeof s !== "object") return;
+      out[k] = {
+        boosts: Math.max(0, Number(s.boosts) || 0),
+        matches: Math.max(0, Number(s.matches) || 0)
+      };
+    });
+    return out;
+  }
+
+  function clearEntryPreDealSnapshots(entry) {
+    if (!entry || typeof entry !== "object") return;
+    delete entry.preDealFocusMem;
+    delete entry.preDealFocusStats;
+    delete entry.preDealCooldownKeys;
+    delete entry.preDealCardMem;
+    delete entry.preDealRigState;
+  }
+
+  function getPairBias(a, b) {
+    const key = canonicalPairKey(a, b);
+    const val = state.focusPairBiases && Number(state.focusPairBiases[key]);
+    if ([0.3, 0.45, 0.6].includes(val)) return val;
+    return [0.3, 0.45, 0.6].includes(state.focusBias) ? state.focusBias : 0.45;
+  }
+
+  function getPairStatsByKey(key) {
+    if (!state.focusPairStats || typeof state.focusPairStats !== "object") state.focusPairStats = {};
+    if (!state.focusPairStats[key]) {
+      state.focusPairStats[key] = { boosts: 0, matches: 0 };
+    }
+    return state.focusPairStats[key];
+  }
+
+  function recordFocusPairBoost(pairKey) {
+    if (!pairKey) return;
+    const st = getPairStatsByKey(pairKey);
+    st.boosts = (Number(st.boosts) || 0) + 1;
+  }
+
+  function getPairLiveStatus(a, b) {
+    const active = getActivePlayers();
+    const activeSet = new Set(active);
+    if (active.length < 3) {
+      return { tone: "off", label: "OFF • NEED 3+ ACTIVE" };
+    }
+    if (!activeSet.has(a) || !activeSet.has(b)) {
+      return { tone: "off", label: "OFF • SITTING OUT" };
+    }
+    const key = canonicalPairKey(a, b);
+    const mem = state.focusPairMemory && state.focusPairMemory[key];
+    const cds = (mem && Array.isArray(mem.cooldownTargets)) ? mem.cooldownTargets.filter(n => activeSet.has(n)) : [];
+    const owed = (mem && mem.owedSpeaker && activeSet.has(mem.owedSpeaker)) ? mem.owedSpeaker : null;
+
+    if (cds.length > 0 && owed) {
+      return { tone: "paused", label: `BUFFER • ${owed} NEXT` };
+    }
+    if (cds.length > 0) {
+      return { tone: "paused", label: `COOLDOWN (${cds.join(", ")})` };
+    }
+    if (owed) {
+      return { tone: "ready", label: `READY • ${owed} OWES` };
+    }
+    return { tone: "active", label: "ACTIVE" };
+  }
+
   function getPairMem(a, b) {
     const key = canonicalPairKey(a, b);
-    if (!state.focusPairMemory[key]) state.focusPairMemory[key] = { owedSpeaker: null, lastABFirst: null };
+    if (!state.focusPairMemory[key]) {
+      state.focusPairMemory[key] = { owedSpeaker: null, cooldownTargets: [], lastABFirst: null };
+    } else if (!Array.isArray(state.focusPairMemory[key].cooldownTargets)) {
+      state.focusPairMemory[key].cooldownTargets = [];
+    }
     return state.focusPairMemory[key];
   }
 
-  function resolveSingleTargetSoftReciprocity(speaker, others) {
-    const baseProb = Math.min(0.60, state.focusBias || 0.45);
-    const returnProb = Math.min(0.95, baseProb + 0.25);
+  function isSpeakerInPairCooldown(mem, speaker) {
+    return !!(mem && Array.isArray(mem.cooldownTargets) && mem.cooldownTargets.includes(speaker));
+  }
 
+  function snapshotActiveCooldownKeysForSpeaker(speaker) {
+    if (!speaker || !state.focusPairMemory || typeof state.focusPairMemory !== "object") return [];
+    const keys = [];
+    Object.keys(state.focusPairMemory).forEach(key => {
+      if (isSpeakerInPairCooldown(state.focusPairMemory[key], speaker)) keys.push(key);
+    });
+    return keys;
+  }
+
+  function clearFocusCooldownsForSpeaker(speaker, activeKeysBeforeTurn) {
+    if (!speaker || !Array.isArray(activeKeysBeforeTurn) || activeKeysBeforeTurn.length === 0) return false;
+    let changed = false;
+    activeKeysBeforeTurn.forEach(key => {
+      const mem = state.focusPairMemory && state.focusPairMemory[key];
+      if (!mem || !Array.isArray(mem.cooldownTargets)) return;
+      const beforeLen = mem.cooldownTargets.length;
+      mem.cooldownTargets = mem.cooldownTargets.filter(name => name !== speaker);
+      if (mem.cooldownTargets.length !== beforeLen) changed = true;
+    });
+    return changed;
+  }
+
+  function cardHasSingleFriendSlot(card) {
+    return !!(card && typeof card.text === "string" && /\[Friend\]/i.test(card.text));
+  }
+
+  function getFocusFriendCardProb(hasOwedReturn = false, biasOverride = null) {
+    const bias = (typeof biasOverride === "number" && [0.3, 0.45, 0.6].includes(biasOverride))
+      ? biasOverride
+      : (Number(state.focusBias) || 0.45);
+    let base = bias <= 0.31 ? 0.40 : (bias >= 0.59 ? 0.80 : 0.60);
+    if (hasOwedReturn) base = Math.min(0.90, base + 0.15);
+    return base;
+  }
+
+  function getEligibleFocusBoostForSpeaker(speaker) {
+    const active = getActivePlayers();
+    if (active.length < 3 || !speaker || !Array.isArray(state.focusPairs) || state.focusPairs.length === 0) {
+      return { eligible: false, hasOwedReturn: false, cardProb: 0, boostPairKey: null };
+    }
+    const activeSet = new Set(active);
+    if (!activeSet.has(speaker)) return { eligible: false, hasOwedReturn: false, cardProb: 0, boostPairKey: null };
+
+    let eligible = false;
+    let hasOwedReturn = false;
+    let bestProb = 0;
+    let bestPairKeys = [];
+
+    state.focusPairs.forEach(([a, b]) => {
+      let partner = null;
+      if (a === speaker && activeSet.has(b)) partner = b;
+      else if (b === speaker && activeSet.has(a)) partner = a;
+      if (!partner) return;
+
+      const pk = canonicalPairKey(speaker, partner);
+      const mem = state.focusPairMemory && state.focusPairMemory[pk];
+      // Skip boost while speaker is on post-match cooldown OR paused waiting for partner to reciprocate
+      if (mem && (isSpeakerInPairCooldown(mem, speaker) || mem.owedSpeaker === partner)) return;
+
+      const isOwed = !!(mem && mem.owedSpeaker === speaker);
+      const prob = getFocusFriendCardProb(isOwed, getPairBias(speaker, partner));
+      eligible = true;
+      if (isOwed) hasOwedReturn = true;
+      if (prob > bestProb + 1e-6) {
+        bestProb = prob;
+        bestPairKeys = [pk];
+      } else if (Math.abs(prob - bestProb) <= 1e-6) {
+        bestPairKeys.push(pk);
+      }
+    });
+
+    const boostPairKey = bestPairKeys.length > 0
+      ? bestPairKeys[Math.floor(Math.random() * bestPairKeys.length)]
+      : null;
+    return { eligible, hasOwedReturn, cardProb: bestProb, boostPairKey };
+  }
+
+  function getScopeDeckIdsForEntry(entry, options = {}) {
+    const includeTod = !!(options && options.includeTod);
+    if (!session || !entry) return [];
+    if (session.mode === "standalone") {
+      if (session.deckId) return [session.deckId];
+      if (session.levelId) return getLevelDecks(session.levelId).map(d => d.id);
+      return Array.isArray(session.deckIds) ? session.deckIds.slice() : [];
+    }
+    if (session.mode === "arc") {
+      if (entry.isWildcard) {
+        const wcs = getEffectiveWildcards();
+        return includeTod ? wcs : wcs.filter(id => id !== "d08");
+      }
+      if (entry.level) {
+        return getLevelDecks(entry.level).map(d => d.id);
+      }
+    }
+    return [];
+  }
+
+  function maybePromoteFriendCardForFocusPair(entry) {
+    if (!session || !Array.isArray(session.queue) || !entry || !entry.cardId || !entry.speaker || entry.deckId === "d08") {
+      return;
+    }
+    const { eligible, cardProb, boostPairKey } = getEligibleFocusBoostForSpeaker(entry.speaker);
+    if (!eligible) return;
+
+    const curFound = findCardById(entry.cardId);
+    if (curFound && cardHasSingleFriendSlot(curFound.card)) return;
+
+    if (Math.random() >= cardProb) return;
+
+    const reservedRigs = getReservedRigCardIds(session);
+
+    // 1. Prefer swapping with an upcoming undealt [Friend] card in the same scope
+    for (let i = session.cursor + 1; i < session.queue.length; i++) {
+      const q = session.queue[i];
+      if (!q || q.kind !== "card" || q.dealt || !q.cardId || q.deckId === "d08") continue;
+      if (reservedRigs.has(q.cardId)) continue;
+      if (session.mode === "arc") {
+        if (!!q.isWildcard !== !!entry.isWildcard) continue;
+        if (!entry.isWildcard && q.level !== entry.level) continue;
+      }
+      if (hasSpeakerAnsweredCard(q.cardId, entry.speaker) || hasSpeakerSkippedCard(q.cardId, entry.speaker)) continue;
+      const candFound = findCardById(q.cardId);
+      if (!candFound || !cardHasSingleFriendSlot(candFound.card)) continue;
+
+      const tmp = {
+        cardId: entry.cardId,
+        deckId: entry.deckId,
+        source: entry.source,
+        digKey: entry.digKey,
+        isAdult: entry.isAdult
+      };
+      entry.cardId = q.cardId;
+      entry.deckId = q.deckId;
+      entry.source = q.source;
+      entry.digKey = q.digKey;
+      entry.isAdult = q.isAdult;
+
+      q.cardId = tmp.cardId;
+      q.deckId = tmp.deckId;
+      q.source = tmp.source;
+      q.digKey = tmp.digKey;
+      q.isAdult = tmp.isAdult;
+      recordFocusPairBoost(boostPairKey);
+      return;
+    }
+
+    // 2. Otherwise pull a fresh [Friend] card from the eligible deck pool
+    const scopeDeckIds = getScopeDeckIdsForEntry(entry);
+    if (scopeDeckIds.length === 0) return;
+
+    const usedInQueue = new Set(
+      session.queue
+        .filter(q => q && q.kind === "card" && q.cardId)
+        .map(q => q.cardId)
+    );
+
+    const unseenPool = [];
+    const seenPool = [];
+    scopeDeckIds.forEach(did => {
+      if (did === "d08") return;
+      const seenSet = getSeenSet(did);
+      getDeckCards(did).forEach(card => {
+        if (!card || !card.id) return;
+        if (usedInQueue.has(card.id) || reservedRigs.has(card.id)) return;
+        if (!cardHasSingleFriendSlot(card)) return;
+        if (hasSpeakerAnsweredCard(card.id, entry.speaker) || hasSpeakerSkippedCard(card.id, entry.speaker)) return;
+        if (!seenSet.has(card.id)) unseenPool.push(card);
+        else seenPool.push(card);
+      });
+    });
+
+    let picked = null;
+    if (unseenPool.length > 0) {
+      picked = unseenPool[Math.floor(Math.random() * unseenPool.length)];
+    } else if (seenPool.length > 0) {
+      picked = efraimidisSpirakisOrder(seenPool)[0];
+    }
+
+    if (picked) {
+      entry.cardId = picked.id;
+      entry.deckId = picked.deckId;
+      entry.source = picked.source || "BASE";
+      entry.digKey = picked.digKey || null;
+      entry.isAdult = !!picked.adult;
+      recordFocusPairBoost(boostPairKey);
+    }
+  }
+
+  function recordFocusPairSingleMatch(speaker, target) {
+    const mem = getPairMem(speaker, target);
+    if (mem.owedSpeaker === speaker) {
+      // Reciprocation landed: clear owed return and give both players a 1-turn buffer
+      mem.owedSpeaker = null;
+      mem.cooldownTargets = [speaker, target];
+    } else if (mem.owedSpeaker == null) {
+      // Opening match: bank owed return for target and buffer target's next turn
+      mem.owedSpeaker = target;
+      mem.cooldownTargets = [target];
+    } else {
+      // Fallback match while already paused: buffer target's next turn
+      mem.cooldownTargets = [target];
+    }
+    const pk = canonicalPairKey(speaker, target);
+    const st = getPairStatsByKey(pk);
+    st.matches = (Number(st.matches) || 0) + 1;
+    saveState();
+  }
+
+  function pickWeightedPartner(items, probKey) {
+    if (!items || items.length === 0) return null;
+    if (items.length === 1) return items[0].partner;
+    const totalW = items.reduce((sum, x) => sum + (x[probKey] || 0.1), 0);
+    let r = Math.random() * totalW;
+    for (let i = 0; i < items.length; i++) {
+      r -= (items[i][probKey] || 0.1);
+      if (r <= 0) return items[i].partner;
+    }
+    return items[items.length - 1].partner;
+  }
+
+  function resolveSingleTargetSoftReciprocity(speaker, others) {
     const owedPartners = [];
     const neutralPartners = [];
     const pausedPartners = [];
@@ -980,24 +1487,38 @@
       if (!partner || focusPartnerSet.has(partner)) return;
       focusPartnerSet.add(partner);
 
+      const pairBias = getPairBias(speaker, partner);
+      const baseProb = Math.min(0.60, pairBias);
+      const returnProb = Math.min(0.95, baseProb + 0.25);
+
       const mem = getPairMem(speaker, partner);
-      if (mem.owedSpeaker === speaker) owedPartners.push(partner);
-      else if (mem.owedSpeaker === partner) pausedPartners.push(partner);
-      else neutralPartners.push(partner);
+      // Pause matching if speaker is on post-match cooldown (blocks immediate ping-pong)
+      // OR if partner still owes a return (keeps first speaker paused until reciprocated)
+      if (isSpeakerInPairCooldown(mem, speaker) || mem.owedSpeaker === partner) {
+        pausedPartners.push(partner);
+      } else if (mem.owedSpeaker === speaker) {
+        owedPartners.push({ partner, returnProb, baseProb });
+      } else {
+        neutralPartners.push({ partner, returnProb, baseProb });
+      }
     });
 
-    if (owedPartners.length > 0 && Math.random() < returnProb) {
-      const target = owedPartners[Math.floor(Math.random() * owedPartners.length)];
-      getPairMem(speaker, target).owedSpeaker = null;
-      saveState();
-      return target;
+    if (owedPartners.length > 0) {
+      const maxRetProb = Math.max(...owedPartners.map(x => x.returnProb));
+      if (Math.random() < maxRetProb) {
+        const target = pickWeightedPartner(owedPartners, "returnProb");
+        recordFocusPairSingleMatch(speaker, target);
+        return target;
+      }
     }
 
-    if (neutralPartners.length > 0 && Math.random() < baseProb) {
-      const target = neutralPartners[Math.floor(Math.random() * neutralPartners.length)];
-      getPairMem(speaker, target).owedSpeaker = target;
-      saveState();
-      return target;
+    if (neutralPartners.length > 0) {
+      const maxBaseProb = Math.max(...neutralPartners.map(x => x.baseProb));
+      if (Math.random() < maxBaseProb) {
+        const target = pickWeightedPartner(neutralPartners, "baseProb");
+        recordFocusPairSingleMatch(speaker, target);
+        return target;
+      }
     }
 
     const pausedSet = new Set(pausedPartners);
@@ -1006,50 +1527,14 @@
     const target = pool[Math.floor(Math.random() * pool.length)];
 
     if (target && focusPartnerSet.has(target)) {
-      const mem = getPairMem(speaker, target);
-      if (mem.owedSpeaker === speaker) mem.owedSpeaker = null;
-      else if (mem.owedSpeaker == null) mem.owedSpeaker = target;
-      saveState();
+      recordFocusPairSingleMatch(speaker, target);
     }
     return target;
   }
 
-  function resolvePairTargetsSoftReciprocity(speaker, others) {
-    const baseProb = Math.min(0.60, state.focusBias || 0.45);
-    const focusKeySet = new Set(state.focusPairs.map(([a, b]) => canonicalPairKey(a, b)));
-
-    const eligibleFocusPairs = [];
-    const otherPairs = [];
-    for (let i = 0; i < others.length; i++) {
-      for (let j = i + 1; j < others.length; j++) {
-        const pair = [others[i], others[j]];
-        if (focusKeySet.has(canonicalPairKey(pair[0], pair[1]))) eligibleFocusPairs.push(pair);
-        else otherPairs.push(pair);
-      }
-    }
-
-    let chosen = null;
-    if (eligibleFocusPairs.length > 0 && Math.random() < baseProb) {
-      chosen = eligibleFocusPairs[Math.floor(Math.random() * eligibleFocusPairs.length)];
-    } else if (otherPairs.length > 0) {
-      chosen = otherPairs[Math.floor(Math.random() * otherPairs.length)];
-    } else if (eligibleFocusPairs.length > 0) {
-      chosen = eligibleFocusPairs[Math.floor(Math.random() * eligibleFocusPairs.length)];
-    } else {
-      chosen = [others[0], others[1] || speaker];
-    }
-
-    let [friendA, friendB] = chosen;
-    if (focusKeySet.has(canonicalPairKey(friendA, friendB))) {
-      const mem = getPairMem(friendA, friendB);
-      if (mem.lastABFirst === friendA) [friendA, friendB] = [friendB, friendA];
-      else if (mem.lastABFirst !== friendB && Math.random() < 0.5) [friendA, friendB] = [friendB, friendA];
-      mem.lastABFirst = friendA;
-      saveState();
-    } else if (Math.random() < 0.5) {
-      [friendA, friendB] = [friendB, friendA];
-    }
-    return [friendA, friendB];
+  function resolvePairTargetsUniform(speaker, others) {
+    const sh = shuffleArray(others);
+    return [sh[0], sh[1] || speaker];
   }
 
   function hl(name) { return `<span class="player-hl">${esc(name)}</span>`; }
@@ -1069,7 +1554,11 @@
         .replace(/\[Friend\]/gi, "a friend here")
         .replace(/\[Friend A\]/gi, "one friend")
         .replace(/\[Friend B\]/gi, "another friend");
-      return { html, plain: html.replace(/<[^>]+>/g, ""), target: "Friend" };
+      const plain = adapted
+        .replace(/\[Friend\]/gi, "a friend here")
+        .replace(/\[Friend A\]/gi, "one friend")
+        .replace(/\[Friend B\]/gi, "another friend");
+      return { html, plain, target: "Friend" };
     }
 
     if (players.length === 1) {
@@ -1079,7 +1568,11 @@
         .replace(/\[Friend\]/gi, "a friend")
         .replace(/\[Friend A\]/gi, hl(solo))
         .replace(/\[Friend B\]/gi, "a friend");
-      return { html, plain: html.replace(/<[^>]+>/g, ""), target: solo };
+      const plain = adapted
+        .replace(/\[Friend\]/gi, "a friend")
+        .replace(/\[Friend A\]/gi, solo)
+        .replace(/\[Friend B\]/gi, "a friend");
+      return { html, plain, target: solo };
     }
 
     if (players.length === 2) {
@@ -1098,7 +1591,14 @@
           return (!before || /[.!?]$/.test(before)) ? "You" : "you";
         })
         .replace(/\[Friend B\]/gi, hl(partner));
-      return { html, plain: html.replace(/<[^>]+>/g, ""), target: partner };
+      const plain = adapted
+        .replace(/\[Friend\]/gi, partner)
+        .replace(/\[Friend A\]/gi, (_, offset, full) => {
+          const before = full.slice(0, offset).trim();
+          return (!before || /[.!?]$/.test(before)) ? "You" : "you";
+        })
+        .replace(/\[Friend B\]/gi, partner);
+      return { html, plain, target: partner };
     }
 
     const others = players.filter(p => p !== speaker);
@@ -1110,10 +1610,7 @@
       if (forcedSingle && others.includes(forcedSingle)) {
         friend = forcedSingle;
         if (!dryRun) {
-          const mem = getPairMem(speaker, friend);
-          if (mem.owedSpeaker === speaker) mem.owedSpeaker = null;
-          else if (mem.owedSpeaker == null) mem.owedSpeaker = friend;
-          saveState();
+          recordFocusPairSingleMatch(speaker, friend);
         }
       } else if (dryRun) {
         friend = others[Math.floor(Math.random() * others.length)];
@@ -1142,11 +1639,8 @@
         const rest = others.filter(p => p !== partner);
         const second = rest.length > 0 ? rest[Math.floor(Math.random() * rest.length)] : speaker;
         [friendA, friendB] = Math.random() < 0.5 ? [partner, second] : [second, partner];
-      } else if (dryRun) {
-        const sh = shuffleArray(others);
-        [friendA, friendB] = [sh[0], sh[1] || speaker];
       } else {
-        [friendA, friendB] = resolvePairTargetsSoftReciprocity(speaker, others);
+        [friendA, friendB] = resolvePairTargetsUniform(speaker, others);
       }
     }
 
@@ -1154,7 +1648,11 @@
       .replace(/\[Friend\]/gi, hl(friend))
       .replace(/\[Friend A\]/gi, hl(friendA))
       .replace(/\[Friend B\]/gi, hl(friendB));
-    return { html, plain: html.replace(/<[^>]+>/g, ""), target: friend };
+    const plain = raw
+      .replace(/\[Friend\]/gi, friend)
+      .replace(/\[Friend A\]/gi, friendA)
+      .replace(/\[Friend B\]/gi, friendB);
+    return { html, plain, target: friend };
   }
 
   // =====================================================================
@@ -1256,9 +1754,21 @@
 
     const pickForSpeaker = (pool, weighted = false) => {
       const speakerFresh = (entry && entry.speaker)
-        ? pool.filter(c => !hasSpeakerAnsweredCard(c.id, entry.speaker))
+        ? pool.filter(c => !hasSpeakerAnsweredCard(c.id, entry.speaker) && !hasSpeakerSkippedCard(c.id, entry.speaker))
         : pool;
-      const target = speakerFresh.length > 0 ? speakerFresh : pool;
+      let target = speakerFresh.length > 0 ? speakerFresh : pool;
+
+      if (entry && entry.speaker && target.length > 1) {
+        const { eligible, cardProb, boostPairKey } = getEligibleFocusBoostForSpeaker(entry.speaker);
+        if (eligible) {
+          const friendCards = target.filter(cardHasSingleFriendSlot);
+          if (friendCards.length > 0 && friendCards.length < target.length && Math.random() < cardProb) {
+            target = friendCards;
+            recordFocusPairBoost(boostPairKey);
+          }
+        }
+      }
+
       return weighted
         ? efraimidisSpirakisOrder(target)[0]
         : target[Math.floor(Math.random() * target.length)];
@@ -1555,7 +2065,7 @@
         if (deckId === "d08" && raw && typeof raw === "object") {
           if ((raw.type === "truth" || raw.type === "dare" || raw.todType === "truth" || raw.todType === "dare") && raw.text) {
             const kind = (raw.type || raw.todType) === "dare" ? "dare" : "truth";
-            const txt = String(raw.text).trim();
+            const txt = cleanAiCardText(raw.text);
             if (txt.length <= 8) return;
             parsedCount++;
             const sig = makePromptSignature(txt);
@@ -1568,7 +2078,7 @@
           } else if (raw.truth || raw.dare) {
             [["truth", raw.truth], ["dare", raw.dare]].forEach(([kind, val]) => {
               if (validNew.length >= 5 || !val) return;
-              const txt = String(val).trim();
+              const txt = cleanAiCardText(val);
               if (txt.length <= 8) return;
               parsedCount++;
               const sig = makePromptSignature(txt);
@@ -1581,13 +2091,13 @@
             });
           }
         } else if (deckId !== "d08") {
-          const txt = typeof raw === "string" ? raw.trim() : (raw && typeof raw.text === "string" ? raw.text.trim() : "");
+          const txt = cleanAiCardText(typeof raw === "string" ? raw : (raw && typeof raw.text === "string" ? raw.text : ""));
           if (txt.length <= 8) return;
           parsedCount++;
           const sig = makePromptSignature(txt);
           if (hasDuplicateMatch(sig, existingSigs)) return;
           existingSigs.push(sig);
-          validNew.push({ id, text: txt });
+          validNew.push({ id: baseTs, text: txt });
         }
       });
 
@@ -1614,6 +2124,7 @@
           if (wasComplete) {
             pendingDealAnim = "next";
             session.cursor = session.queue.length - normalizedNew.length;
+            session.maxCursor = session.cursor;
             activateCurrentQueueItem();
           } else {
             renderPlayChrome();
@@ -1633,9 +2144,11 @@
             }
           }
 
-          const entries = normalizedNew.map((c, idx) =>
-            createCardQueueEntry(c, lvl, prevCardNum + idx + 1, isWcDeck, inheritedRound)
-          );
+          const entries = normalizedNew.map((c, idx) => {
+            const e = createCardQueueEntry(c, lvl, prevCardNum + idx + 1, isWcDeck, inheritedRound);
+            e.isBonusAiCard = true;
+            return e;
+          });
 
           session.queue.splice(insertAt, 0, ...entries);
           renumberArcCardIndices(session.queue);
@@ -2046,7 +2559,8 @@
       isAdult: !!card.adult, dealt: false, speaker: "", todChoice: null,
       resolvedHtml: "", resolvedPlain: "", resolvedTruthHtml: "", resolvedTruthPlain: "",
       resolvedDareHtml: "", resolvedDarePlain: "", targetName: "",
-      digPrompt: "", digSource: "", curatedDigShown: false, mindState: null, voteState: null
+      digPrompt: "", digSource: "", curatedDigShown: false, mindState: null, voteState: null,
+      swapped: false, swapToll: null
     };
   }
 
@@ -2196,7 +2710,7 @@
         currentLevel: 1, turnCursor: 0,
         queue: buildClassicArcQueue(state.arcPace, rpl),
         cursor: 0, mindScores: {},
-        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
+        rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0, maxCursor: 0
       };
       saveState();
     } else {
@@ -2211,7 +2725,8 @@
       rigDealtIds: Array.isArray(state.guidedSession.rigDealtIds) ? state.guidedSession.rigDealtIds : [],
       lastRigCardTurn: typeof state.guidedSession.lastRigCardTurn === "number" ? state.guidedSession.lastRigCardTurn : -999,
       dealtCardCount: typeof state.guidedSession.dealtCardCount === "number" ? state.guidedSession.dealtCardCount : 0,
-      rigJitter: typeof state.guidedSession.rigJitter === "number" ? state.guidedSession.rigJitter : 0
+      rigJitter: typeof state.guidedSession.rigJitter === "number" ? state.guidedSession.rigJitter : 0,
+      maxCursor: typeof state.guidedSession.maxCursor === "number" ? state.guidedSession.maxCursor : (state.guidedSession.cursor || 0)
     };
     pendingDealAnim = "next";
     showView("play");
@@ -2230,7 +2745,7 @@
         queue: deckId === "d08"
           ? allCards.map((_, idx) => createCardQueueEntry(makeTodSlotCard(), null, idx + 1, false, null))
           : efraimidisSpirakisOrder(allCards).map((c, idx) => createCardQueueEntry(c, deck.level || null, idx + 1, false, null)),
-        cursor: allCards.length, mindScores: {},
+        cursor: allCards.length, maxCursor: allCards.length, mindScores: {},
         rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
@@ -2265,7 +2780,7 @@
     session = {
       mode: "standalone", deckId, levelId: null, deckIds: [deckId], turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, mindScores: {},
+      cursor: 0, maxCursor: 0, mindScores: {},
       rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
@@ -2298,7 +2813,7 @@
       session = {
         mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
         queue: wrapped.map((c, idx) => createCardQueueEntry(c, level, idx + 1, false, null)),
-        cursor: wrapped.length, mindScores: {},
+        cursor: wrapped.length, maxCursor: wrapped.length, mindScores: {},
         rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
       };
       pendingDealAnim = "next";
@@ -2316,7 +2831,7 @@
     session = {
       mode: "standalone", deckId: null, levelId: level, deckIds, turnCursor: 0,
       queue: [introItem, ...cardEntries],
-      cursor: 0, mindScores: {},
+      cursor: 0, maxCursor: 0, mindScores: {},
       rigDealtIds: [], lastRigCardTurn: -999, dealtCardCount: 0, rigJitter: 0
     };
     pendingDealAnim = "next";
@@ -2335,6 +2850,7 @@
       state.guidedSession.lastRigCardTurn = session.lastRigCardTurn;
       state.guidedSession.dealtCardCount = session.dealtCardCount;
       state.guidedSession.rigJitter = session.rigJitter;
+      state.guidedSession.maxCursor = typeof session.maxCursor === "number" ? session.maxCursor : session.cursor;
       const cur = getCurrentQueueItem();
       if (cur && cur.level) state.guidedSession.currentLevel = cur.level;
       saveState();
@@ -2362,6 +2878,7 @@
     if (!entry.dealt || forceNewSpeaker) {
       const wasDealt = !!entry.dealt;
       entry.speaker = drawSpeakerForCard(entry);
+      const cooldownKeysBeforeTurn = !wasDealt ? snapshotActiveCooldownKeysForSpeaker(entry.speaker) : [];
 
       // On fresh deal, check if a spaced Host Rigged card should inject here
       let rigMatch = null;
@@ -2396,7 +2913,23 @@
                 session.queue[dupIdx].isAdult = !!dispFound.card.adult;
               }
             } else {
-              session.queue.splice(dupIdx, 1);
+              const dupSlot = session.queue[dupIdx];
+              const usedNow = new Set(session.queue.filter(q => q && q.kind === "card" && q.cardId).map(q => q.cardId));
+              usedNow.add(rigMatch.card.id);
+              const poolIds = session.mode === "arc"
+                ? (dupSlot.isWildcard ? getEffectiveWildcards().filter(id => id !== "d08") : getLevelDecks(dupSlot.level || 1).map(d => d.id))
+                : [dupSlot.deckId];
+              const replacement = drawOrderedCardsFromPool(poolIds, 1, usedNow)[0]
+                || drawOrderedCardsFromPool(poolIds, 1, new Set([rigMatch.card.id]))[0];
+              if (replacement && replacement.id) {
+                dupSlot.cardId = replacement.id;
+                dupSlot.deckId = replacement.deckId;
+                dupSlot.source = replacement.source || "BASE";
+                dupSlot.digKey = replacement.digKey || null;
+                dupSlot.isAdult = !!replacement.adult;
+              } else {
+                session.queue.splice(dupIdx, 1);
+              }
             }
           } else if (session.mode === "standalone" && displacedId && displacedId !== rigMatch.card.id && !getSeenSet(displacedDeckId).has(displacedId)) {
             const dispFound = findCardById(displacedId);
@@ -2406,6 +2939,19 @@
             }
           }
         }
+        const displacedCardFound = (displacedId && displacedId !== rigMatch.card.id) ? findCardById(displacedId) : null;
+        entry.preDealRigState = {
+          rigId: rigMatch.rig.id,
+          prevLastRigCardTurn: session.lastRigCardTurn,
+          prevRigJitter: session.rigJitter,
+          displacedCard: displacedCardFound ? {
+            cardId: displacedCardFound.card.id,
+            deckId: displacedCardFound.deck.id,
+            source: displacedCardFound.card.source || "BASE",
+            digKey: displacedCardFound.card.digKey || null,
+            isAdult: !!displacedCardFound.card.adult
+          } : null
+        };
         card = rigMatch.card;
         entry.cardId = card.id;
         entry.deckId = card.deckId;
@@ -2414,12 +2960,21 @@
         entry.rigId = rigMatch.rig.id;
         rigOverride = buildRigOverride(rigMatch.rig, entry.speaker);
       } else {
-        if (!wasDealt) swapForFreshSpeakerCardIfNeeded(entry);
+        if (!wasDealt) {
+          entry.preDealFocusStats = cloneFocusPairStats(state.focusPairStats);
+          swapForFreshSpeakerCardIfNeeded(entry);
+          maybePromoteFriendCardForFocusPair(entry);
+        }
         const found = entry.cardId ? findCardById(entry.cardId) : null;
         card = found ? found.card : { id: entry.cardId, deckId: entry.deckId, text: "", adult: false };
       }
 
       entry.isAdult = !!card.adult;
+      if (!wasDealt) {
+        entry.preDealFocusMem = cloneFocusPairMemory(state.focusPairMemory);
+        if (!entry.preDealFocusStats) entry.preDealFocusStats = cloneFocusPairStats(state.focusPairStats);
+        entry.preDealCooldownKeys = cooldownKeysBeforeTurn.slice();
+      }
       const res = resolvePromptForCard(card.text || "", entry.speaker, rigOverride);
       entry.resolvedHtml = res.html;
       entry.resolvedPlain = res.plain;
@@ -2440,12 +2995,21 @@
 
       if (!wasDealt) {
         if (entry.cardId) {
+          entry.preDealCardMem = {
+            cardId: entry.cardId,
+            deckId: entry.deckId,
+            wasSeen: !!(entry.deckId && getSeenSet(entry.deckId).has(entry.cardId)),
+            prevSpeakers: (state.cardSpeakers && Array.isArray(state.cardSpeakers[entry.cardId]))
+              ? state.cardSpeakers[entry.cardId].slice()
+              : null
+          };
           markSeen(entry.deckId, entry.cardId);
           recordCardSpeaker(entry.cardId, entry.speaker);
         }
         entry.dealt = true;
         if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
         if (rigMatch) recordRigFired(rigMatch.rig.id);
+        clearFocusCooldownsForSpeaker(entry.speaker, cooldownKeysBeforeTurn);
       }
       syncGuidedSession();
       saveState();
@@ -2457,6 +3021,7 @@
     if (!item || item.deckId !== "d08" || item.todChoice) return;
     ensureSessionRigState(session);
     if (!item.speaker) item.speaker = drawSpeakerForCard(item);
+    const cooldownKeysBeforeTurn = !item.dealt ? snapshotActiveCooldownKeysForSpeaker(item.speaker) : [];
 
     const { card, rig } = drawTodCardForChoice(choice, item);
     const rigOverride = rig ? buildRigOverride(rig, item.speaker) : {};
@@ -2480,6 +3045,7 @@
       item.dealt = true;
       if (session) session.dealtCardCount = (session.dealtCardCount || 0) + 1;
       if (rig) recordRigFired(rig.id);
+      clearFocusCooldownsForSpeaker(item.speaker, cooldownKeysBeforeTurn);
     }
 
     pendingDealAnim = "next";
@@ -2547,6 +3113,8 @@
     const item = getCurrentQueueItem();
     if (!item) return;
 
+    advanceMaxCursorIfNeeded();
+
     if (item.kind === "intro") { renderIntroStage(item); return; }
     if (item.kind === "milestone") { renderMilestoneStage(item); return; }
     if (item.kind === "gate") { renderGateStage(item); return; }
@@ -2555,12 +3123,7 @@
     dealCardEntryIfNeeded(item, false);
 
     if (item.deckId === "d08" && !item.todChoice) {
-      const todBadge = $("todDeckBadge");
-      if (todBadge) todBadge.textContent = state.todAdultEnabled ? "TRUTH OR DARE \u2022 18+ ON" : "TRUTH OR DARE";
-      const todFootLeft = $("todFootLeft");
-      if (todFootLeft) todFootLeft.textContent = state.todAdultEnabled ? "AFTER DARK \u2022 18+ MIXED IN" : "NO CHICKENING OUT";
-      $("todFootRight").textContent = item.arcCardIndex ? `CARD ${item.arcCardIndex}` : `CARD ${session.cursor + 1}`;
-      setStage("tod");
+      renderTodStage(item);
       return;
     }
 
@@ -2925,6 +3488,483 @@
     return [...activePlayers.slice(startIdx), ...activePlayers.slice(0, startIdx)];
   }
 
+  function pickRandomSwapToll() {
+    const pool = SWAP_TOLLS.filter(t => t.id !== state.lastSwapTollId);
+    const activePool = pool.length > 0 ? pool : SWAP_TOLLS;
+    const picked = activePool[Math.floor(Math.random() * activePool.length)];
+    return { id: picked.id, title: picked.title, text: picked.text };
+  }
+
+  function advanceMaxCursorIfNeeded() {
+    if (!session) return;
+    const prevMax = typeof session.maxCursor === "number" ? session.maxCursor : 0;
+    if (session.cursor > prevMax) {
+      if (Array.isArray(session.queue)) {
+        const limit = Math.min(session.cursor, session.queue.length);
+        for (let i = prevMax; i < limit; i++) {
+          if (session.queue[i] && session.queue[i].kind === "card") {
+            clearEntryPreDealSnapshots(session.queue[i]);
+          }
+        }
+      }
+      session.maxCursor = session.cursor;
+    }
+  }
+
+  function isCurrentCardPastTurn() {
+    if (!session || !Array.isArray(session.queue)) return false;
+    if (typeof session.maxCursor === "number" && session.cursor < session.maxCursor) return true;
+    for (let i = session.cursor + 1; i < session.queue.length; i++) {
+      const q = session.queue[i];
+      if (q && q.kind === "card" && (q.dealt || !!q.speaker)) return true;
+    }
+    return false;
+  }
+
+  function isCardSwapAllowedForEntry(entry) {
+    if (!entry || entry.kind !== "card" || !entry.cardId) return false;
+    if (entry.deckId === "d08") return false; // No swaps at all for Truth or Dare
+    if (entry.deckId === "d11") return false; // Table Vote: group vote, not a solo turn
+    if (entry.deckId === "d09" && entry.mindState && entry.mindState.beat >= 2) return false; // Mind Reader: locked after secret is set
+    if (isCurrentCardPastTurn()) return false; // Locked on past turns after swiping back
+    return true;
+  }
+
+  function buildSwapTollBannerHtml(swapToll) {
+    if (!swapToll || !swapToll.title || !swapToll.text) return "";
+    const swapIcon12 = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"></path><path d="M20 7H4"></path><path d="M8 21l-4-4 4-4"></path><path d="M4 17h16"></path></svg>`;
+    return `<div class="swap-toll-box" role="status"><div class="swap-toll-label">${swapIcon12}SWAP TOLL &bull; ${esc(swapToll.title.toUpperCase())}</div><div class="swap-toll-text">${esc(swapToll.text)}</div></div>`;
+  }
+
+  function renderTodStage(item) {
+    const todBadge = $("todDeckBadge");
+    if (todBadge) todBadge.textContent = state.todAdultEnabled ? "TRUTH OR DARE \u2022 18+ ON" : "TRUTH OR DARE";
+    const todFootLeft = $("todFootLeft");
+    if (todFootLeft) todFootLeft.textContent = state.todAdultEnabled ? "AFTER DARK \u2022 18+ MIXED IN" : "NO CHICKENING OUT";
+    const todFootRight = $("todFootRight");
+    if (todFootRight) todFootRight.textContent = item && item.arcCardIndex ? `CARD ${item.arcCardIndex}` : `CARD ${(session ? session.cursor : 0) + 1}`;
+    const todTollMount = $("todSwapTollMount");
+    if (todTollMount) todTollMount.innerHTML = buildSwapTollBannerHtml(item && item.swapToll);
+    setStage("tod");
+  }
+
+  function findSwapReplacementCandidate(entry) {
+    if (!session || !entry || !entry.cardId) return null;
+    const allowTodTarget = !!(session.mode === "arc" && entry.isWildcard && entry.deckId !== "d08");
+    const scopeDeckIds = getScopeDeckIdsForEntry(entry, { includeTod: allowTodTarget });
+    // When swapping a wildcard card, avoid turning a solo prompt into a group Table Vote unless no other choice exists
+    const allowTableVote = entry.deckId === "d11";
+    const filteredDeckIds = allowTableVote
+      ? scopeDeckIds
+      : scopeDeckIds.filter(id => id !== "d11");
+    const candidateDeckIds = filteredDeckIds.length > 0 ? filteredDeckIds : scopeDeckIds;
+    if (candidateDeckIds.length === 0) return null;
+
+    const reservedRigs = getReservedRigCardIds(session);
+    const usedInQueue = new Set(
+      (Array.isArray(session.queue) ? session.queue : [])
+        .filter(q => q && q.kind === "card" && q.cardId)
+        .map(q => q.cardId)
+    );
+
+    const speaker = entry.speaker || "";
+    const notSkipped = c => !speaker || !hasSpeakerSkippedCard(c.id, speaker);
+    const notAnswered = c => !speaker || !hasSpeakerAnsweredCard(c.id, speaker);
+
+    // Build per-deck candidate buckets so Truth or Dare (94-128 prompts) gets fair deck-level odds alongside 32-card decks
+    const includesTod = candidateDeckIds.includes("d08");
+    const nonTodDeckIds = candidateDeckIds.filter(id => id !== "d08");
+    const cardsByDeck = {};
+    const allNonTod = [];
+    nonTodDeckIds.forEach(did => {
+      const list = getDeckCards(did).filter(card => card && card.id && card.id !== entry.cardId);
+      cardsByDeck[did] = list;
+      allNonTod.push(...list);
+    });
+    const todCards = includesTod
+      ? getDeckCards("d08").filter(card => card && card.id)
+      : [];
+    const todTruths = todCards.filter(c => c.todType === "truth");
+    const todDares = todCards.filter(c => c.todType === "dare");
+    const todBothSidesPass = pred =>
+      todCards.length > 0 &&
+      (todTruths.length === 0 || todTruths.some(pred)) &&
+      (todDares.length === 0 || todDares.some(pred));
+
+    const tierPredicates = [
+      c => !usedInQueue.has(c.id) && !reservedRigs.has(c.id) && !getSeenSet(c.deckId).has(c.id) && notSkipped(c) && notAnswered(c),
+      c => !usedInQueue.has(c.id) && !reservedRigs.has(c.id) && notSkipped(c) && notAnswered(c),
+      c => !usedInQueue.has(c.id) && !reservedRigs.has(c.id) && notSkipped(c)
+    ];
+
+    if (includesTod) {
+      for (let t = 0; t < tierPredicates.length; t++) {
+        const pred = tierPredicates[t];
+        const eligibleDecks = [];
+        nonTodDeckIds.forEach(did => {
+          const matches = (cardsByDeck[did] || []).filter(pred);
+          if (matches.length > 0) eligibleDecks.push({ did, matches });
+        });
+        if (todBothSidesPass(pred)) {
+          eligibleDecks.push({ did: "d08", matches: null });
+        }
+        if (eligibleDecks.length > 0) {
+          const chosen = eligibleDecks[Math.floor(Math.random() * eligibleDecks.length)];
+          if (chosen.did === "d08") {
+            return { card: makeTodSlotCard(), swapQueueIdx: -1, isTodSlot: true };
+          }
+          const pickedCard = t === 0
+            ? chosen.matches[Math.floor(Math.random() * chosen.matches.length)]
+            : efraimidisSpirakisOrder(chosen.matches)[0];
+          return { card: pickedCard, swapQueueIdx: -1, isTodSlot: false };
+        }
+      }
+    } else {
+      for (let t = 0; t < tierPredicates.length; t++) {
+        const matches = allNonTod.filter(tierPredicates[t]);
+        if (matches.length > 0) {
+          const pickedCard = t === 0
+            ? matches[Math.floor(Math.random() * matches.length)]
+            : efraimidisSpirakisOrder(matches)[0];
+          return { card: pickedCard, swapQueueIdx: -1, isTodSlot: false };
+        }
+      }
+    }
+
+    // 4. Upcoming undealt slot in the same scope (swap payloads so skipped card stays available for others)
+    if (Array.isArray(session.queue)) {
+      const queueCands = [];
+      for (let i = session.cursor + 1; i < session.queue.length; i++) {
+        const q = session.queue[i];
+        if (!q || q.kind !== "card" || q.dealt) continue;
+        if (!allowTableVote && q.deckId === "d11") continue;
+        if (q.rigId) continue;
+        if (session.mode === "arc") {
+          if (!!q.isWildcard !== !!entry.isWildcard) continue;
+          if (!entry.isWildcard && q.level !== entry.level) continue;
+        }
+        if (q.deckId === "d08") {
+          if (includesTod && !q.todChoice && todBothSidesPass(notSkipped)) {
+            queueCands.push({ idx: i, card: makeTodSlotCard(), isTodSlot: true });
+          }
+          continue;
+        }
+        if (!q.cardId || q.cardId === entry.cardId || reservedRigs.has(q.cardId)) continue;
+        const candFound = findCardById(q.cardId);
+        if (!candFound || !notSkipped(candFound.card)) continue;
+        queueCands.push({ idx: i, card: candFound.card, isTodSlot: false });
+      }
+      if (queueCands.length > 0) {
+        const freshQ = queueCands.filter(x => x.isTodSlot || notAnswered(x.card));
+        const pickPool = freshQ.length > 0 ? freshQ : queueCands;
+        const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
+        return { card: chosen.card, swapQueueIdx: chosen.idx, isTodSlot: !!chosen.isTodSlot };
+      }
+    }
+
+    // 5. Tiny-deck fallback: any unqueued card != current card (or Truth or Dare slot if enabled)
+    const fallbackDecks = [];
+    const tier5 = allNonTod.filter(c => !usedInQueue.has(c.id) && !reservedRigs.has(c.id));
+    const tier6 = allNonTod.filter(c => !usedInQueue.has(c.id));
+    if (tier5.length > 0) fallbackDecks.push({ isTodSlot: false, matches: tier5 });
+    else if (tier6.length > 0) fallbackDecks.push({ isTodSlot: false, matches: tier6 });
+    if (includesTod && todCards.length > 0) fallbackDecks.push({ isTodSlot: true, matches: null });
+
+    if (fallbackDecks.length > 0) {
+      const chosen = fallbackDecks[Math.floor(Math.random() * fallbackDecks.length)];
+      if (chosen.isTodSlot) {
+        return { card: makeTodSlotCard(), swapQueueIdx: -1, isTodSlot: true };
+      }
+      return { card: chosen.matches[Math.floor(Math.random() * chosen.matches.length)], swapQueueIdx: -1, isTodSlot: false };
+    }
+    return null;
+  }
+
+  function doesSwapIncurToll(entry) {
+    if (!session || !entry) return true;
+    // Wildcards inside Classic Arc swap free (no Swap Toll); regular Arc cards and all standalone decks incur a Swap Toll
+    if (session.mode === "arc" && entry.isWildcard) return false;
+    return true;
+  }
+
+  function syncCardSwapButton(entry) {
+    const btn = $("cardSwapBtn");
+    const label = $("cardSwapBtnLabel");
+    if (!btn || !label) return;
+    if (entry && entry.deckId === "d08") {
+      setVis("cardSwapBtn", false);
+      btn.disabled = true;
+      btn.classList.remove("swapped");
+      return;
+    }
+    if (entry && entry.swapped) {
+      setVis("cardSwapBtn", true);
+      btn.disabled = true;
+      btn.classList.add("swapped");
+      label.textContent = "Swapped";
+      btn.setAttribute("aria-label", "Swap already used this turn");
+      return;
+    }
+    if (!isCardSwapAllowedForEntry(entry)) {
+      setVis("cardSwapBtn", false);
+      btn.disabled = true;
+      btn.classList.remove("swapped");
+      return;
+    }
+    const hasReplacement = !!findSwapReplacementCandidate(entry);
+    if (!hasReplacement) {
+      setVis("cardSwapBtn", false);
+      btn.disabled = true;
+      btn.classList.remove("swapped");
+      return;
+    }
+    setVis("cardSwapBtn", true);
+    btn.disabled = false;
+    btn.classList.remove("swapped");
+    label.textContent = "Swap";
+    btn.setAttribute("aria-label", doesSwapIncurToll(entry) ? "Swap card for a random Swap Toll" : "Swap wildcard");
+  }
+
+  function executeSwapForEntry(entry) {
+    if (!session || !isCardSwapAllowedForEntry(entry) || entry.swapped) return;
+    const picked = findSwapReplacementCandidate(entry);
+    if (!picked || !picked.card) {
+      toast("No other card available to swap in this deck");
+      return;
+    }
+
+    const oldCard = {
+      cardId: entry.cardId,
+      deckId: entry.deckId,
+      source: entry.source,
+      digKey: entry.digKey,
+      isAdult: !!entry.isAdult
+    };
+    const newCard = picked.card;
+    const speaker = entry.speaker || "";
+
+    // Stop Hot Seat timer if leaving a 30s Hot Seat card
+    stopHotSeatTimer();
+    hotSeatRemaining = 30;
+    hotSeatCardKey = "";
+
+    ensureSessionRigState(session);
+
+    // 1. If the swapped-away card was a Host Rigged card, unrig it completely so it returns as a normal card for others
+    const wasRiggedId = entry.rigId || (entry.preDealRigState && entry.preDealRigState.rigId) || null;
+    const preRigState = entry.preDealRigState || null;
+    if (wasRiggedId) {
+      state.riggedCards = (state.riggedCards || []).filter(r => r && r.id !== wasRiggedId);
+      session.rigDealtIds = (session.rigDealtIds || []).filter(id => id !== wasRiggedId);
+      if (preRigState) {
+        if (typeof preRigState.prevLastRigCardTurn === "number") session.lastRigCardTurn = preRigState.prevLastRigCardTurn;
+        if (typeof preRigState.prevRigJitter === "number") session.rigJitter = preRigState.prevRigJitter;
+      }
+    }
+    recordCardSkipped(oldCard.cardId, speaker);
+
+    // 2. Restore exact pre-turn seen & repeat-speaker memory (preserves replay history & frees card for other players)
+    if (entry.preDealCardMem && entry.preDealCardMem.cardId === oldCard.cardId) {
+      if (Array.isArray(entry.preDealCardMem.prevSpeakers) && entry.preDealCardMem.prevSpeakers.length > 0) {
+        state.cardSpeakers[oldCard.cardId] = entry.preDealCardMem.prevSpeakers.slice();
+      } else {
+        delete state.cardSpeakers[oldCard.cardId];
+      }
+      if (!entry.preDealCardMem.wasSeen) {
+        if (oldCard.deckId && Array.isArray(state.seen[oldCard.deckId])) {
+          state.seen[oldCard.deckId] = state.seen[oldCard.deckId].filter(id => id !== oldCard.cardId);
+        }
+      } else if (oldCard.deckId) {
+        markSeen(oldCard.deckId, oldCard.cardId);
+      }
+    } else {
+      releaseCardSpeakerAndSeen(oldCard.deckId, oldCard.cardId, speaker);
+    }
+
+    // 3. Return the skipped (now unrigged) card back into play for another player
+    if (picked.swapQueueIdx >= 0 && session.queue[picked.swapQueueIdx]) {
+      const q = session.queue[picked.swapQueueIdx];
+      q.cardId = oldCard.cardId;
+      q.deckId = oldCard.deckId;
+      q.source = oldCard.source;
+      q.digKey = oldCard.digKey;
+      q.isAdult = oldCard.isAdult;
+      q.rigId = null;
+      q.todChoice = null;
+    } else if (wasRiggedId && oldCard.cardId) {
+      const alreadyQueued = session.queue.some((item, idx) => idx !== session.cursor && item && item.kind === "card" && item.cardId === oldCard.cardId);
+      if (!alreadyQueued) {
+        if (session.mode === "standalone") {
+          const oldFound = findCardById(oldCard.cardId);
+          if (oldFound) {
+            session.queue.push(createCardQueueEntry(oldFound.card, oldFound.deck.level || null, null, false, null, false));
+            renumberArcCardIndices(session.queue);
+          }
+        } else if (session.mode === "arc") {
+          // Place the unrigged card into a random upcoming matching-scope slot so another player can actually draw it later in this Arc
+          const slotCandidates = [];
+          for (let i = session.cursor + 1; i < session.queue.length; i++) {
+            const q = session.queue[i];
+            if (!q || q.kind !== "card" || q.dealt || q.rigId || q.isBonusAiCard) continue;
+            if (q.deckId === "d08" || q.deckId === "d11") continue;
+            if (!!q.isWildcard !== !!entry.isWildcard) continue;
+            if (!entry.isWildcard && q.level !== entry.level) continue;
+            slotCandidates.push(i);
+          }
+          if (slotCandidates.length > 0) {
+            const targetIdx = slotCandidates[Math.floor(Math.random() * slotCandidates.length)];
+            const q = session.queue[targetIdx];
+            q.cardId = oldCard.cardId;
+            q.deckId = oldCard.deckId;
+            q.source = oldCard.source;
+            q.digKey = oldCard.digKey;
+            q.isAdult = oldCard.isAdult;
+            q.rigId = null;
+            q.todChoice = null;
+          }
+        }
+      }
+    }
+
+    // 4. Roll back Focus Pair memory to pre-turn state before resolving the replacement card
+    const preCooldownKeys = Array.isArray(entry.preDealCooldownKeys) ? entry.preDealCooldownKeys.slice() : null;
+    if (entry.preDealFocusMem && typeof entry.preDealFocusMem === "object") {
+      const activePairKeys = new Set((state.focusPairs || []).map(([a, b]) => canonicalPairKey(a, b)));
+      Object.keys(entry.preDealFocusMem).forEach(k => {
+        if (!activePairKeys.has(k)) return;
+        const m = entry.preDealFocusMem[k];
+        if (!m || typeof m !== "object") return;
+        state.focusPairMemory[k] = {
+          owedSpeaker: m.owedSpeaker || null,
+          cooldownTargets: Array.isArray(m.cooldownTargets) ? m.cooldownTargets.slice() : [],
+          lastABFirst: m.lastABFirst || null
+        };
+      });
+      Object.keys(state.focusPairMemory || {}).forEach(k => {
+        if (activePairKeys.has(k) && !Object.prototype.hasOwnProperty.call(entry.preDealFocusMem, k)) {
+          delete state.focusPairMemory[k];
+        }
+      });
+    }
+    if (entry.preDealFocusStats && typeof entry.preDealFocusStats === "object") {
+      const activePairKeys = new Set((state.focusPairs || []).map(([a, b]) => canonicalPairKey(a, b)));
+      Object.keys(entry.preDealFocusStats).forEach(k => {
+        if (!activePairKeys.has(k)) return;
+        const s = entry.preDealFocusStats[k];
+        if (!s || typeof s !== "object") return;
+        state.focusPairStats[k] = {
+          boosts: Math.max(0, Number(s.boosts) || 0),
+          matches: Math.max(0, Number(s.matches) || 0)
+        };
+      });
+      Object.keys(state.focusPairStats || {}).forEach(k => {
+        if (activePairKeys.has(k) && !Object.prototype.hasOwnProperty.call(entry.preDealFocusStats, k)) {
+          delete state.focusPairStats[k];
+        }
+      });
+    }
+
+    // 5. Assign Swap Toll only on regular Arc cards & standalone decks (Arc wildcards swap free)
+    const incurToll = doesSwapIncurToll(entry);
+    const toll = incurToll ? pickRandomSwapToll() : null;
+    entry.swapped = true;
+    entry.swapToll = toll;
+    if (toll) state.lastSwapTollId = toll.id;
+
+    // 6. Install blind replacement card & clear card-specific transient state
+    entry.rigId = null;
+    entry.todChoice = null;
+    entry.digPrompt = "";
+    entry.digSource = "";
+    entry.curatedDigShown = false;
+    entry.mindState = null;
+    entry.voteState = null;
+    clearEntryPreDealSnapshots(entry);
+
+    if (picked.isTodSlot || newCard.deckId === "d08") {
+      // Wildcard swapped into Truth or Dare chooser — lockInTodChoice() finishes dealing, seen/speaker marks, and cooldown clear
+      entry.cardId = null;
+      entry.deckId = "d08";
+      entry.source = "BASE";
+      entry.digKey = null;
+      entry.isAdult = false;
+      entry.resolvedHtml = "";
+      entry.resolvedPlain = "";
+      entry.resolvedTruthHtml = "";
+      entry.resolvedTruthPlain = "";
+      entry.resolvedDareHtml = "";
+      entry.resolvedDarePlain = "";
+      entry.targetName = "";
+      entry.dealt = false;
+      session.dealtCardCount = Math.max(0, (session.dealtCardCount || 0) - 1);
+
+      pendingDealAnim = "next";
+      syncGuidedSession();
+      saveState();
+      if (wasRiggedId && hostUnlocked) renderHostFocusPanel();
+      renderTodStage(entry);
+      toast(toll ? `Truth or Dare! Swap Toll: ${toll.title}` : "Swapped to Truth or Dare!");
+      return;
+    }
+
+    entry.cardId = newCard.id;
+    entry.deckId = newCard.deckId;
+    entry.source = newCard.source || "BASE";
+    entry.digKey = newCard.digKey || null;
+    entry.isAdult = !!newCard.adult;
+
+    const res = resolvePromptForCard(newCard.text || "", speaker);
+    entry.resolvedHtml = res.html;
+    entry.resolvedPlain = res.plain;
+    entry.targetName = res.target;
+    if (preCooldownKeys && preCooldownKeys.length > 0) {
+      clearFocusCooldownsForSpeaker(speaker, preCooldownKeys);
+    }
+
+    if (entry.deckId === "d09") {
+      entry.mindState = {
+        beat: 1, secret: "", showSecret: false, result: null, scorer: "", stake: "",
+        target: entry.targetName || speaker || "Friend"
+      };
+    }
+
+    markSeen(entry.deckId, entry.cardId);
+    recordCardSpeaker(entry.cardId, speaker);
+
+    pendingDealAnim = "next";
+    syncGuidedSession();
+    saveState();
+    if (wasRiggedId && hostUnlocked) renderHostFocusPanel();
+    renderPlayChrome();
+    renderCardStage(entry);
+    toast(toll ? `Swap Toll: ${toll.title}` : "Wildcard swapped (no toll)");
+  }
+
+  function promptSwapCurrentCard() {
+    const entry = getCurrentQueueItem();
+    if (!entry || !isCardSwapAllowedForEntry(entry) || entry.swapped) return;
+    if (!findSwapReplacementCandidate(entry)) {
+      toast("No other card available to swap in this deck");
+      return;
+    }
+    const canHitTod = !!(session && session.mode === "arc" && entry.isWildcard && getEffectiveWildcards().includes("d08"));
+    const scopeLabel = session && session.mode === "arc"
+      ? (entry.isWildcard
+        ? (canHitTod ? "this wildcard pool (can land on Truth or Dare)" : "this wildcard pool")
+        : `Level ${entry.level || 1}`)
+      : "this deck";
+    const incurToll = doesSwapIncurToll(entry);
+    openConfirm({
+      title: incurToll ? "Swap This Card?" : "Swap Wildcard?",
+      message: incurToll
+        ? `Draws a blind replacement from ${scopeLabel} and assigns a random Swap Toll punishment. Only 1 swap per turn — the skipped card stays in the deck for other players.`
+        : `Draws a free blind replacement from ${scopeLabel} with no Swap Toll. Only 1 swap per turn — the skipped card stays in the deck for other players.`,
+      cancelLabel: "Keep Card",
+      confirmLabel: incurToll ? "Accept Toll & Swap" : "Swap Card",
+      onConfirm: () => executeSwapForEntry(entry)
+    });
+  }
+
   function renderCardStage(entry, { preserveTimer = false } = {}) {
     const deck = getDeck(entry.deckId);
     const badge = $("cardDeckBadge");
@@ -2941,6 +3981,13 @@
     setVis("cardSourceBadge", showSrc);
     if (showSrc) $("cardSourceBadge").textContent = entry.source;
 
+    syncCardSwapButton(entry);
+
+    const tollMount = $("cardSwapTollMount");
+    if (tollMount) {
+      tollMount.innerHTML = buildSwapTollBannerHtml(entry.swapToll);
+    }
+
     if (entry.deckId === "d08") {
       setVis("cardSubTag", true);
       $("cardSubTag").textContent = entry.todChoice === "dare" ? "LOCKED IN: DARE" : "LOCKED IN: TRUTH";
@@ -2953,7 +4000,7 @@
 
     const diveLabel = String(entry.digSource || "DIVE DEEPER").replace(/DIG DEEPER/gi, "DIVE DEEPER");
     $("cardDigMount").innerHTML = entry.digPrompt
-      ? `<div class="dig-reveal-box"><div class="dig-reveal-label">&#9670; ${esc(diveLabel)}</div><div class="dig-reveal-text">${esc(entry.digPrompt)}</div></div>`
+      ? `<div class="dig-reveal-box"><div class="dig-reveal-label">&#9670; ${esc(diveLabel)}</div><div class="dig-reveal-text">${esc(decodeHtmlEntities(entry.digPrompt))}</div></div>`
       : "";
 
     $("cardFootLeft").textContent = isStarred ? "\u2605 STARRED (2.5x BOOST)" : (entry.isWildcard ? "BETWEEN-ROUND WILDCARD" : "");
@@ -2977,7 +4024,7 @@
         on("mindLockBtn", "click", () => {
           const val = ($("mindSecretInput").value || "").trim();
           if (!val) { toast("Enter a secret answer first"); return; }
-          ms.secret = val; ms.showSecret = false; ms.beat = 2; syncGuidedSession(); renderPlayChrome(); renderCardWidget(entry);
+          ms.secret = val; ms.showSecret = false; ms.beat = 2; syncGuidedSession(); renderPlayChrome(); syncCardSwapButton(entry); renderCardWidget(entry);
         });
         on("mindSecretInput", "keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("mindLockBtn").click(); } });
       } else if (ms.beat === 2) {
@@ -3141,10 +4188,335 @@
   // =====================================================================
   // 11. MODALS: PLAYERS (FIXED SEAT ORDER & SIT OUT), WILDCARDS, SETTINGS
   // =====================================================================
+  function syncUpcomingArcRoundSizes() {
+    const active = getActivePlayers();
+    if (active.length < 2) return;
+    const targetLap = getTurnLapSize(active.length);
+
+    const targets = [];
+    if (session && session.mode === "arc" && Array.isArray(session.queue)) targets.push(session);
+    if (state.guidedSession && state.guidedSession.active && Array.isArray(state.guidedSession.queue)) {
+      if (!targets.some(t => t.queue === state.guidedSession.queue)) targets.push(state.guidedSession);
+    }
+
+    targets.forEach(obj => {
+      const queue = obj.queue;
+      const curCursor = typeof obj.cursor === "number" ? obj.cursor : 0;
+      const usedIds = new Set(queue.filter(q => q && q.kind === "card" && q.cardId).map(q => q.cardId));
+      const reservedRigs = getReservedRigCardIds(obj);
+      let changed = false;
+
+      // Scan contiguous regular (level, roundNum) groups from the end backwards so indices stay stable
+      const groups = [];
+      let i = 0;
+      while (i < queue.length) {
+        const q = queue[i];
+        if (q && q.kind === "card" && !q.isWildcard && !q.isEncoreRound && typeof q.roundNum === "number" && q.level) {
+          const lvl = q.level;
+          const rNum = q.roundNum;
+          let j = i;
+          while (
+            j + 1 < queue.length &&
+            queue[j + 1] &&
+            queue[j + 1].kind === "card" &&
+            !queue[j + 1].isWildcard &&
+            !queue[j + 1].isEncoreRound &&
+            queue[j + 1].level === lvl &&
+            queue[j + 1].roundNum === rNum
+          ) {
+            j++;
+          }
+          groups.push({ start: i, end: j, level: lvl, roundNum: rNum });
+          i = j + 1;
+        } else {
+          i++;
+        }
+      }
+
+      const isBonusAiEntry = q => !!(q && (q.isBonusAiCard || q.source === "GEMINI AI"));
+
+      for (let g = groups.length - 1; g >= 0; g--) {
+        const grp = groups[g];
+        const regularIndices = [];
+        let hasUndealtRegular = false;
+        for (let k = grp.start; k <= grp.end; k++) {
+          const item = queue[k];
+          if (!item || isBonusAiEntry(item)) continue;
+          regularIndices.push(k);
+          if (!item.dealt) hasUndealtRegular = true;
+        }
+        if (!hasUndealtRegular) continue;
+
+        const len = regularIndices.length;
+        if (len < targetLap) {
+          const need = targetLap - len;
+          const levelDeckIds = getLevelDecks(grp.level).map(d => d.id);
+          const toInsert = [];
+          for (let n = 0; n < need; n++) {
+            const excl = new Set([...usedIds, ...reservedRigs]);
+            const picked = drawOrderedCardsFromPool(levelDeckIds, 1, excl)[0]
+              || drawOrderedCardsFromPool(levelDeckIds, 1, usedIds)[0]
+              || drawOrderedCardsFromPool(levelDeckIds, 1, new Set())[0];
+            if (picked) {
+              usedIds.add(picked.id);
+              toInsert.push(createCardQueueEntry(picked, grp.level, null, false, grp.roundNum, false, false));
+            }
+          }
+          if (toInsert.length > 0) {
+            queue.splice(grp.end + 1, 0, ...toInsert);
+            changed = true;
+          }
+        } else if (len > targetLap) {
+          let excess = len - targetLap;
+          for (let ri = regularIndices.length - 1; ri >= 0 && excess > 0; ri--) {
+            const k = regularIndices[ri];
+            const item = queue[k];
+            if (item && !item.dealt && k > curCursor && !item.rigId) {
+              queue.splice(k, 1);
+              excess--;
+              changed = true;
+            }
+          }
+        }
+      }
+
+      if (changed) {
+        // Re-sync isRoundStart flags cleanly on regular (non-bonus-AI) cards in each (level, roundNum) group
+        let prevKey = null;
+        for (let k = 0; k < queue.length; k++) {
+          const q = queue[k];
+          if (q && q.kind === "card" && !q.isWildcard && !q.isEncoreRound && typeof q.roundNum === "number" && q.level) {
+            if (isBonusAiEntry(q)) {
+              q.isRoundStart = false;
+            } else {
+              const key = `${q.level}:${q.roundNum}`;
+              q.isRoundStart = key !== prevKey;
+              prevKey = key;
+            }
+          } else if (q && q.kind !== "card") {
+            prevKey = null;
+          }
+        }
+        renumberArcCardIndices(queue);
+      }
+    });
+  }
+
+  function escapeRegexLiteral(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function replacePlayerNameInHtml(html, oldName, newName) {
+    if (!html || !oldName) return html;
+    const oldSpan = `<span class="player-hl">${esc(oldName)}</span>`;
+    const newSpan = `<span class="player-hl">${esc(newName)}</span>`;
+    return String(html).split(oldSpan).join(newSpan);
+  }
+
+  function replacePlayerNameInPlain(txt, oldName, newName) {
+    if (!txt || !oldName) return txt;
+    const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRegexLiteral(oldName)}(?=[^A-Za-z0-9_]|$)`, "g");
+    return String(txt).replace(re, (_, prefix) => `${prefix}${newName}`);
+  }
+
+  function renamePlayerAt(idx, rawNewName) {
+    if (idx < 0 || idx >= state.players.length) return false;
+    const oldName = state.players[idx];
+    const newName = String(rawNewName || "").trim();
+    if (!newName) {
+      toast("Enter a player name");
+      return false;
+    }
+    if (newName === oldName) {
+      editingPlayerIdx = null;
+      renderPlayersModal();
+      return true;
+    }
+    if (state.players.some((p, i) => i !== idx && p.toLowerCase() === newName.toLowerCase())) {
+      toast("That friend is already at the table");
+      return false;
+    }
+
+    // 1. Roster & sitting out list
+    state.players[idx] = newName;
+    if (Array.isArray(state.sittingOut)) {
+      state.sittingOut = Array.from(new Set(state.sittingOut.map(p => p === oldName ? newName : p)));
+    }
+
+    // 2. Focus Pairs & pair memory (preserve owedSpeaker, cooldownTargets, lastABFirst)
+    const oldHostKey = hostRigPairKey;
+    const remappedMemory = {};
+    const oldKeys = Object.keys(state.focusPairMemory || {});
+    const oldPairKeyMap = {};
+
+    state.focusPairs = (state.focusPairs || []).map(([a, b]) => {
+      const oldPk = canonicalPairKey(a, b);
+      const na = a === oldName ? newName : a;
+      const nb = b === oldName ? newName : b;
+      const newPk = canonicalPairKey(na, nb);
+      oldPairKeyMap[oldPk] = newPk;
+      if (oldHostKey === oldPk) hostRigPairKey = newPk;
+      return [na, nb];
+    });
+
+    oldKeys.forEach(k => {
+      const mem = state.focusPairMemory[k];
+      if (!mem || typeof mem !== "object") return;
+      const nk = oldPairKeyMap[k] || k;
+      remappedMemory[nk] = {
+        owedSpeaker: mem.owedSpeaker === oldName ? newName : (mem.owedSpeaker || null),
+        cooldownTargets: Array.isArray(mem.cooldownTargets)
+          ? mem.cooldownTargets.map(n => n === oldName ? newName : n)
+          : [],
+        lastABFirst: mem.lastABFirst === oldName ? newName : (mem.lastABFirst || null)
+      };
+    });
+    state.focusPairMemory = remappedMemory;
+
+    const remappedBiases = {};
+    Object.keys(state.focusPairBiases || {}).forEach(k => {
+      const nk = oldPairKeyMap[k] || k;
+      remappedBiases[nk] = state.focusPairBiases[k];
+    });
+    state.focusPairBiases = remappedBiases;
+
+    const remappedStats = {};
+    Object.keys(state.focusPairStats || {}).forEach(k => {
+      const s = state.focusPairStats[k];
+      if (!s || typeof s !== "object") return;
+      const nk = oldPairKeyMap[k] || k;
+      remappedStats[nk] = {
+        boosts: Math.max(0, Number(s.boosts) || 0),
+        matches: Math.max(0, Number(s.matches) || 0)
+      };
+    });
+    state.focusPairStats = remappedStats;
+
+    // 3. Rigged cards
+    if (Array.isArray(state.riggedCards)) {
+      state.riggedCards.forEach(rig => {
+        if (!rig || !Array.isArray(rig.pair) || rig.pair.length !== 2) return;
+        rig.pair = rig.pair.map(n => n === oldName ? newName : n);
+        rig.pairKey = canonicalPairKey(rig.pair[0], rig.pair[1]);
+        if (rig.recipient === oldName) rig.recipient = newName;
+      });
+    }
+    if (hostRigRecipient === oldName) hostRigRecipient = newName;
+
+    // 4. Repeat-speaker history
+    const oldLower = oldName.toLowerCase();
+    const newLower = newName.toLowerCase();
+    if (state.cardSpeakers && typeof state.cardSpeakers === "object") {
+      Object.keys(state.cardSpeakers).forEach(cid => {
+        if (!Array.isArray(state.cardSpeakers[cid])) return;
+        state.cardSpeakers[cid] = Array.from(new Set(state.cardSpeakers[cid].map(n => n === oldLower ? newLower : n)));
+      });
+    }
+    if (state.skippedCards && typeof state.skippedCards === "object") {
+      Object.keys(state.skippedCards).forEach(cid => {
+        if (!Array.isArray(state.skippedCards[cid])) return;
+        state.skippedCards[cid] = Array.from(new Set(state.skippedCards[cid].map(n => n === oldLower ? newLower : n)));
+      });
+    }
+
+    // 5. Active session & paused guidedSession (avoid double-mutating shared references)
+    const seenQueues = new Set();
+    const seenScores = new Set();
+    [session, state.guidedSession].forEach(obj => {
+      if (!obj || typeof obj !== "object") return;
+      if (obj.mindScores && typeof obj.mindScores === "object" && !seenScores.has(obj.mindScores)) {
+        seenScores.add(obj.mindScores);
+        if (Object.prototype.hasOwnProperty.call(obj.mindScores, oldName)) {
+          obj.mindScores[newName] = (obj.mindScores[newName] || 0) + obj.mindScores[oldName];
+          delete obj.mindScores[oldName];
+        }
+      }
+      if (Array.isArray(obj.queue) && !seenQueues.has(obj.queue)) {
+        seenQueues.add(obj.queue);
+        obj.queue.forEach(q => {
+          if (!q || typeof q !== "object") return;
+          if (q.speaker === oldName) q.speaker = newName;
+          if (q.targetName === oldName) q.targetName = newName;
+          if (typeof q.resolvedHtml === "string") q.resolvedHtml = replacePlayerNameInHtml(q.resolvedHtml, oldName, newName);
+          if (typeof q.resolvedTruthHtml === "string") q.resolvedTruthHtml = replacePlayerNameInHtml(q.resolvedTruthHtml, oldName, newName);
+          if (typeof q.resolvedDareHtml === "string") q.resolvedDareHtml = replacePlayerNameInHtml(q.resolvedDareHtml, oldName, newName);
+          if (typeof q.resolvedPlain === "string") q.resolvedPlain = replacePlayerNameInPlain(q.resolvedPlain, oldName, newName);
+          if (typeof q.resolvedTruthPlain === "string") q.resolvedTruthPlain = replacePlayerNameInPlain(q.resolvedTruthPlain, oldName, newName);
+          if (typeof q.resolvedDarePlain === "string") q.resolvedDarePlain = replacePlayerNameInPlain(q.resolvedDarePlain, oldName, newName);
+          if (typeof q.digPrompt === "string") q.digPrompt = replacePlayerNameInPlain(q.digPrompt, oldName, newName);
+          if (q.mindState && typeof q.mindState === "object") {
+            if (q.mindState.target === oldName) q.mindState.target = newName;
+            if (q.mindState.scorer === oldName) q.mindState.scorer = newName;
+          }
+          if (q.preDealFocusMem && typeof q.preDealFocusMem === "object") {
+            const remappedPreMem = {};
+            Object.keys(q.preDealFocusMem).forEach(k => {
+              const m = q.preDealFocusMem[k];
+              if (!m || typeof m !== "object") return;
+              const nk = oldPairKeyMap[k] || k;
+              remappedPreMem[nk] = {
+                owedSpeaker: m.owedSpeaker === oldName ? newName : (m.owedSpeaker || null),
+                cooldownTargets: Array.isArray(m.cooldownTargets)
+                  ? m.cooldownTargets.map(n => n === oldName ? newName : n)
+                  : [],
+                lastABFirst: m.lastABFirst === oldName ? newName : (m.lastABFirst || null)
+              };
+            });
+            q.preDealFocusMem = remappedPreMem;
+          }
+          if (q.preDealFocusStats && typeof q.preDealFocusStats === "object") {
+            const remappedPreStats = {};
+            Object.keys(q.preDealFocusStats).forEach(k => {
+              const s = q.preDealFocusStats[k];
+              if (!s || typeof s !== "object") return;
+              const nk = oldPairKeyMap[k] || k;
+              remappedPreStats[nk] = {
+                boosts: Math.max(0, Number(s.boosts) || 0),
+                matches: Math.max(0, Number(s.matches) || 0)
+              };
+            });
+            q.preDealFocusStats = remappedPreStats;
+          }
+          if (Array.isArray(q.preDealCooldownKeys)) {
+            q.preDealCooldownKeys = q.preDealCooldownKeys.map(k => oldPairKeyMap[k] || k);
+          }
+          if (q.preDealCardMem && Array.isArray(q.preDealCardMem.prevSpeakers)) {
+            q.preDealCardMem.prevSpeakers = Array.from(new Set(q.preDealCardMem.prevSpeakers.map(n => n === oldLower ? newLower : n)));
+          }
+          if (q.voteState && typeof q.voteState === "object") {
+            if (q.voteState.counts && Object.prototype.hasOwnProperty.call(q.voteState.counts, oldName)) {
+              q.voteState.counts[newName] = (q.voteState.counts[newName] || 0) + q.voteState.counts[oldName];
+              delete q.voteState.counts[oldName];
+            }
+            if (Array.isArray(q.voteState.votersDone)) {
+              q.voteState.votersDone = q.voteState.votersDone.map(n => n === oldName ? newName : n);
+            }
+          }
+        });
+      }
+    });
+
+    pruneFocusPairsAndMemory();
+    editingPlayerIdx = null;
+    saveState();
+    renderPlayersModal();
+    renderHome();
+    if (hostUnlocked) renderHostFocusPanel();
+    if (session) {
+      renderPlayChrome();
+      const cur = getCurrentQueueItem();
+      if (cur && stageMode === "card") renderCardStage(cur, { preserveTimer: true });
+      else if (cur && stageMode === "final") renderFinalStage(cur, false);
+    }
+    toast(`Renamed ${oldName} → ${newName}`);
+    return true;
+  }
+
   function movePlayerSeat(fromIdx, toIdx) {
     if (toIdx < 0 || toIdx >= state.players.length || fromIdx === toIdx) return;
     const [moved] = state.players.splice(fromIdx, 1);
     state.players.splice(toIdx, 0, moved);
+    editingPlayerIdx = null;
     saveState();
     renderPlayersModal();
     renderHome();
@@ -3175,6 +4547,8 @@
     adjustCursor(state.guidedSession);
 
     pruneFocusPairsAndMemory();
+    editingPlayerIdx = null;
+    syncUpcomingArcRoundSizes();
     if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
     saveState();
     renderPlayersModal();
@@ -3194,6 +4568,7 @@
       ? state.sittingOut.filter(p => p !== playerName)
       : [...state.sittingOut, playerName];
 
+    syncUpcomingArcRoundSizes();
     if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
 
     saveState();
@@ -3233,17 +4608,33 @@
     }
 
     const noteHtml = state.players.length >= 2
-      ? `<div class="seat-order-note">Each round begins with #1 (1 &rarr; 2 &rarr; 3&hellip;) &bull; Wildcards pick randomly</div>`
+      ? `<div class="seat-order-note">Round starts at #1 (1 &rarr; 2 &rarr; 3&hellip;) &bull; Tap a name to rename</div>`
       : "";
 
     const outSet = new Set(state.sittingOut || []);
+    const pencilIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>`;
     const rowsHtml = state.players.map((p, idx) => {
       const isOut = outSet.has(p);
+      if (editingPlayerIdx === idx) {
+        return `
+          <div class="seat-row seat-row-editing">
+            <span class="seat-num">${idx + 1}</span>
+            <form class="seat-rename-form" data-rename-form="${idx}" autocomplete="off">
+              <input id="seatRenameInput" type="text" maxlength="24" autocomplete="off" class="field-input seat-rename-input" value="${esc(p)}" aria-label="New name for ${esc(p)}" />
+              <button type="submit" class="btn-primary seat-rename-save">Save</button>
+              <button type="button" id="seatRenameCancelBtn" class="btn-outline seat-rename-cancel">Cancel</button>
+            </form>
+          </div>
+        `;
+      }
       return `
         <div class="seat-row${isOut ? " sitting-out" : ""}">
           <div class="seat-left">
             <span class="seat-num">${idx + 1}</span>
-            <span class="seat-name">${esc(p)}${isOut ? `<span class="seat-sit-tag">SITTING OUT</span>` : ""}</span>
+            <button type="button" class="seat-name-btn" data-rename-player="${idx}" aria-label="Rename ${esc(p)}" title="Tap to rename">
+              <span class="seat-name">${esc(p)}${isOut ? `<span class="seat-sit-tag">SITTING OUT</span>` : ""}</span>
+              <span class="seat-edit-icon">${pencilIcon}</span>
+            </button>
           </div>
           <div class="seat-actions">
             <button type="button" class="seat-sit-btn" data-toggle-sit="${esc(p)}">${isOut ? "Rejoin" : "Sit out"}</button>
@@ -3257,6 +4648,30 @@
 
     list.innerHTML = `${noteHtml}<div class="seat-list">${rowsHtml}</div>`;
 
+    list.querySelectorAll("[data-rename-player]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        editingPlayerIdx = Number(btn.getAttribute("data-rename-player"));
+        renderPlayersModal();
+        const inp = $("seatRenameInput");
+        if (inp) { inp.focus(); inp.select(); }
+      });
+    });
+    const renameForm = list.querySelector("[data-rename-form]");
+    if (renameForm) {
+      renameForm.addEventListener("submit", e => {
+        e.preventDefault();
+        const idx = Number(renameForm.getAttribute("data-rename-form"));
+        const inp = $("seatRenameInput");
+        renamePlayerAt(idx, inp ? inp.value : "");
+      });
+    }
+    const cancelBtn = $("seatRenameCancelBtn");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", () => {
+        editingPlayerIdx = null;
+        renderPlayersModal();
+      });
+    }
     list.querySelectorAll("[data-toggle-sit]").forEach(btn => {
       btn.addEventListener("click", () => toggleSitOut(btn.getAttribute("data-toggle-sit")));
     });
@@ -3696,7 +5111,44 @@
     const opts = `<option value="">Select friend</option>` + state.players.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     const pairsHtml = state.focusPairs.length === 0
       ? `<div style="font-size:0.78rem;color:var(--ink-muted);">No focus pairs configured.</div>`
-      : state.focusPairs.map(([a, b], idx) => `<div class="pair-pill"><span>${esc(a)} &harr; ${esc(b)}</span><button type="button" data-del-pair="${idx}" style="color:var(--ink-muted);display:inline-flex;align-items:center;justify-content:center;padding:4px;line-height:0;" aria-label="Remove pair">${closeIcon12}</button></div>`).join("");
+      : state.focusPairs.map(([a, b], idx) => {
+          const pk = canonicalPairKey(a, b);
+          const pairBias = getPairBias(a, b);
+          const status = getPairLiveStatus(a, b);
+          const st = (state.focusPairStats && state.focusPairStats[pk]) || { boosts: 0, matches: 0 };
+          const bCnt = Number(st.boosts) || 0;
+          const mCnt = Number(st.matches) || 0;
+          const hitsText = (bCnt === 0 && mCnt === 0)
+            ? "0 hits yet this night"
+            : `${bCnt} ${bCnt === 1 ? "boost" : "boosts"} • ${mCnt} ${mCnt === 1 ? "match" : "matches"}`;
+          return `
+            <div class="pair-card">
+              <div class="pair-card-top">
+                <div style="min-width:0;flex:1;">
+                  <div class="pair-card-title">
+                    <span>${esc(a)} &harr; ${esc(b)}</span>
+                    <span class="pair-status-pill is-${status.tone}">${esc(status.label)}</span>
+                  </div>
+                  <div class="pair-stats-line">${esc(hitsText)}</div>
+                </div>
+                <button type="button" data-del-pair="${idx}" style="color:var(--ink-muted);display:inline-flex;align-items:center;justify-content:center;padding:4px;line-height:0;flex-shrink:0;" aria-label="Remove pair">${closeIcon12}</button>
+              </div>
+              <div class="pair-bias-row" role="group" aria-label="Boost strength for ${esc(a)} and ${esc(b)}">
+                <button type="button" class="pair-bias-btn${pairBias === 0.3 ? " active" : ""}" data-pair-bias-key="${esc(pk)}" data-pair-bias="0.3"><span>Subtle</span><small>40/30%</small></button>
+                <button type="button" class="pair-bias-btn${pairBias === 0.45 ? " active" : ""}" data-pair-bias-key="${esc(pk)}" data-pair-bias="0.45"><span>Balanced</span><small>60/45%</small></button>
+                <button type="button" class="pair-bias-btn${pairBias === 0.6 ? " active" : ""}" data-pair-bias-key="${esc(pk)}" data-pair-bias="0.6"><span>Strong</span><small>80/60%</small></button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+    let currentDeckNoticeHtml = "";
+    if (session && state.focusPairs.length > 0) {
+      const activeDeck = session.mode === "standalone" && session.deckId ? getDeck(session.deckId) : null;
+      if (activeDeck && !getDeckCards(activeDeck.id).some(cardHasSingleFriendSlot)) {
+        currentDeckNoticeHtml = `<div class="host-deck-warn">Current deck (${esc(activeDeck.title)}) has no [Friend] cards, so Focus Pair boosts stay idle here.</div>`;
+      }
+    }
 
     let rigSectionHtml = "";
     if (state.focusPairs.length > 0) {
@@ -3787,17 +5239,10 @@
     mount.innerHTML = `
       <div class="pair-select-row"><select id="focusPairA" class="field-input">${opts}</select><span style="font-weight:900;color:var(--accent);">&harr;</span><select id="focusPairB" class="field-input">${opts}</select></div>
       <button id="addFocusPairBtn" type="button" class="btn-primary btn-full" style="padding:10px 14px;font-size:0.74rem;">+ Add Focus Pair</button>
-      <div style="display:flex;flex-direction:column;gap:6px;">${pairsHtml}</div>
-      <div>
-        <div class="micro" style="color:var(--ink-muted);margin-bottom:6px;">BIAS STRENGTH &amp; SOFT RETURN</div>
-        <div class="seg-row">
-          <button type="button" class="seg-btn${state.focusBias === 0.3 ? " active" : ""}" data-focus-bias="0.3"><span>Subtle</span><small>30% / 55% ret</small></button>
-          <button type="button" class="seg-btn${state.focusBias === 0.45 ? " active" : ""}" data-focus-bias="0.45"><span>Balanced</span><small>45% / 70% ret</small></button>
-          <button type="button" class="seg-btn${state.focusBias === 0.6 ? " active" : ""}" data-focus-bias="0.6"><span>Strong</span><small>60% / 85% ret</small></button>
-        </div>
-      </div>
+      ${currentDeckNoticeHtml}
+      <div style="display:flex;flex-direction:column;gap:8px;">${pairsHtml}</div>
       ${rigSectionHtml}
-      <div style="font-size:0.74rem;color:var(--ink-muted);line-height:1.42;">Rigged cards stay hidden from random shuffles, wait for the chosen person's turn with natural lap spacing, and lock [Friend] 100% to their partner. Auto-hides when Settings closes.</div>
+      <div style="font-size:0.74rem;color:var(--ink-muted);line-height:1.42;">Each pair has its own boost (card% / match%) and live status. Boosts apply only to direct [Friend] cards with a 1-turn buffer until reciprocated. Auto-hides when Settings closes.</div>
     `;
 
     if (state.players.length >= 2) { $("focusPairA").value = state.players[0]; $("focusPairB").value = state.players[1]; }
@@ -3809,6 +5254,8 @@
       const key = canonicalPairKey(a, b);
       if (state.focusPairs.some(([x, y]) => canonicalPairKey(x, y) === key)) { toast("That pair is already active"); return; }
       state.focusPairs.push([a, b]);
+      if (!state.focusPairBiases || typeof state.focusPairBiases !== "object") state.focusPairBiases = {};
+      state.focusPairBiases[key] = [0.3, 0.45, 0.6].includes(state.focusBias) ? state.focusBias : 0.45;
       hostRigPairKey = key;
       saveState();
       renderHostFocusPanel();
@@ -3824,9 +5271,13 @@
       });
     });
 
-    mount.querySelectorAll("[data-focus-bias]").forEach(btn => {
+    mount.querySelectorAll("[data-pair-bias]").forEach(btn => {
       btn.addEventListener("click", () => {
-        state.focusBias = Number(btn.getAttribute("data-focus-bias"));
+        const pk = btn.getAttribute("data-pair-bias-key");
+        const val = Number(btn.getAttribute("data-pair-bias"));
+        if (!pk || ![0.3, 0.45, 0.6].includes(val)) return;
+        if (!state.focusPairBiases || typeof state.focusPairBiases !== "object") state.focusPairBiases = {};
+        state.focusPairBiases[pk] = val;
         saveState();
         renderHostFocusPanel();
       });
@@ -4226,6 +5677,8 @@
     on("todTruthBtn", "click", () => lockInTodChoice("truth"));
     on("todDareBtn", "click", () => lockInTodChoice("dare"));
 
+    on("cardSwapBtn", "click", promptSwapCurrentCard);
+
     on("cardStarBtn", "click", () => {
       const item = getCurrentQueueItem();
       if (!item || item.kind !== "card") return;
@@ -4289,6 +5742,7 @@
       } else if (session.mode === "standalone") {
         pendingDealAnim = "next";
         session.cursor = session.queue.length;
+        advanceMaxCursorIfNeeded();
         renderCompleteStage();
       }
     });
@@ -4304,6 +5758,8 @@
       if (!name) return;
       if (state.players.some(p => p.toLowerCase() === name.toLowerCase())) { toast("That friend is already at the table"); return; }
       state.players.push(name);
+      editingPlayerIdx = null;
+      syncUpcomingArcRoundSizes();
       if (getActivePlayers().length !== 2) state.duoTableVoteManualAllow = false;
       saveState();
       renderPlayersModal();
@@ -4319,6 +5775,7 @@
     on("clearPlayersBtn", "click", () => {
       state.players = [];
       state.sittingOut = [];
+      editingPlayerIdx = null;
       if (session) session.turnCursor = 0;
       if (state.guidedSession) state.guidedSession.turnCursor = 0;
       pruneFocusPairsAndMemory();
@@ -4468,8 +5925,11 @@
     on("newNightConfirmBtn", "click", () => {
       const clearPlayers = state.players.length > 0 && !!($("newNightClearPlayersChk") && $("newNightClearPlayersChk").checked);
       state.seen = {};
+      state.skippedCards = {};
+      state.lastSwapTollId = null;
       state.guidedSession = null;
       state.focusPairMemory = {};
+      state.focusPairStats = {};
       session = null;
       if (clearPlayers) {
         state.players = [];
@@ -4494,7 +5954,7 @@
         title: "Reset All Seen History?",
         message: `Clears seen progress across all ${DECKS.length} decks, clears any paused Classic Arc, and resets Focus Pair reciprocity & per-player repeat memory. Your players, Gemini key, starred cards, and custom cards stay safe.`,
         confirmLabel: "Reset All History",
-        onConfirm: () => { state.seen = {}; state.cardSpeakers = {}; state.guidedSession = null; state.focusPairMemory = {}; saveState(); renderHome(); toast("All seen & repeat history reset"); }
+        onConfirm: () => { state.seen = {}; state.cardSpeakers = {}; state.skippedCards = {}; state.lastSwapTollId = null; state.guidedSession = null; state.focusPairMemory = {}; state.focusPairStats = {}; saveState(); renderHome(); if (hostUnlocked) renderHostFocusPanel(); toast("All seen & repeat history reset"); }
       });
     });
 

@@ -669,7 +669,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 
 .stage-card { position: relative; z-index: 2; flex: 1; padding: 22px 20px; display: flex; flex-direction: column; justify-content: space-between; min-height: 375px; }
 .stage-card.crimson-card { background: linear-gradient(165deg, #4b0d13 0%, #32070b 100%); color: var(--surface-cream); border: 1px solid rgba(212, 160, 86, 0.34); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 
 .deck-badge {
   font-family: var(--font-mono);
@@ -681,11 +681,15 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deck-badge.wildcard-badge { background: var(--gold-soft); color: var(--ink-primary); border: 1px solid rgba(212, 160, 86, 0.45); }
 .crimson-card .deck-badge { background: rgba(212, 160, 86, 0.20); color: var(--gold); border: 1px solid rgba(212, 160, 86, 0.35); }
-.card-head-right { display: flex; align-items: center; gap: 8px; }
+.card-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .star-btn { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 0; color: var(--ink-muted); background: var(--accent-soft); flex-shrink: 0; }
 .star-btn svg { display: block; }
 .star-btn.starred { color: var(--gold); background: rgba(212, 160, 86, 0.18); }
@@ -1576,4 +1580,219 @@ html[data-theme="dark"] .field-input optgroup {
 html[data-theme="dark"] .wildcard-left input[type="checkbox"],
 html[data-theme="dark"] .custom-adult-chk input[type="checkbox"] {
   accent-color: var(--accent);
+}
+
+/* INLINE PLAYER RENAME */
+.seat-name-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; text-align: left; color: var(--ink-primary); padding: 2px 4px 2px 0; border-radius: 7px; }
+.seat-name-btn:active { opacity: 0.72; }
+.seat-edit-icon { color: var(--ink-muted); display: inline-flex; align-items: center; flex-shrink: 0; opacity: 0.72; }
+.seat-row-editing { gap: 8px; }
+.seat-rename-form { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.seat-rename-input { flex: 1; min-width: 0; padding: 7px 10px !important; border-radius: 10px !important; font-size: 16px !important; }
+.seat-rename-save { padding: 8px 11px !important; font-size: 0.7rem !important; border-radius: 10px !important; flex-shrink: 0; }
+.seat-rename-cancel { padding: 8px 9px !important; font-size: 0.7rem !important; border-radius: 10px !important; flex-shrink: 0; }
+
+/* CARD SWAP & SWAP TOLL BANNER */
+.swap-btn {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-tan);
+  background: var(--surface-cream);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.swap-btn svg { display: block; flex-shrink: 0; }
+.swap-btn:active:not(:disabled) { transform: scale(0.96); }
+.swap-btn.swapped,
+.swap-btn:disabled {
+  background: var(--gold-soft);
+  border-color: rgba(212, 160, 86, 0.42);
+  color: var(--ink-muted);
+  opacity: 0.78;
+  cursor: default;
+}
+
+.swap-toll-box {
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: rgba(212, 160, 86, 0.14);
+  border: 1.5px solid rgba(180, 128, 48, 0.45);
+  text-align: center;
+}
+.swap-toll-label {
+  font-family: var(--font-mono);
+  font-size: 0.61rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #8a5a14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-bottom: 3px;
+}
+.swap-toll-label svg { display: block; flex-shrink: 0; }
+.swap-toll-text {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.36;
+}
+html[data-theme="dark"] .swap-toll-box {
+  background: rgba(230, 185, 116, 0.14);
+  border-color: rgba(230, 185, 116, 0.42);
+}
+html[data-theme="dark"] .swap-toll-label {
+  color: var(--gold);
+}
+html[data-theme="dark"] .swap-btn {
+  background: rgba(255, 240, 232, 0.06);
+  border-color: rgba(246, 237, 228, 0.16);
+  color: var(--ink-muted);
+}
+html[data-theme="dark"] .swap-btn.swapped,
+html[data-theme="dark"] .swap-btn:disabled {
+  background: rgba(230, 185, 116, 0.14);
+  border-color: rgba(230, 185, 116, 0.36);
+  color: var(--gold);
+  opacity: 0.8;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .swap-toll-box { margin: 2px 0 8px; padding: 7px 10px; }
+  .swap-toll-text { font-size: 0.78rem; }
+}
+@media (max-width: 380px) {
+  #cardSourceBadge { display: none; }
+}
+
+/* PER-PAIR FOCUS CONTROLS & HIDDEN LIVE STATUS */
+.pair-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-tan);
+}
+.pair-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pair-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+.pair-status-pill {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  line-height: 1.3;
+}
+.pair-status-pill.is-active {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+.pair-status-pill.is-ready {
+  background: rgba(212, 160, 86, 0.22);
+  color: #8a5a14;
+}
+.pair-status-pill.is-paused {
+  background: rgba(212, 160, 86, 0.16);
+  color: #8a5a14;
+}
+.pair-status-pill.is-off {
+  background: rgba(110, 82, 86, 0.14);
+  color: var(--ink-muted);
+}
+.pair-stats-line {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  letter-spacing: 0.03em;
+}
+.pair-bias-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.pair-bias-btn {
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-tan);
+  background: var(--surface-elev);
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.15;
+}
+.pair-bias-btn small {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  opacity: 0.82;
+}
+.pair-bias-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.host-deck-warn {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.38;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(212, 160, 86, 0.36);
+  color: var(--ink-primary);
+}
+html[data-theme="dark"] .pair-status-pill.is-active {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+}
+html[data-theme="dark"] .pair-status-pill.is-ready,
+html[data-theme="dark"] .pair-status-pill.is-paused {
+  background: rgba(230, 185, 116, 0.18);
+  color: var(--gold);
+}
+html[data-theme="dark"] .pair-status-pill.is-off {
+  background: rgba(246, 237, 228, 0.10);
+  color: var(--ink-muted);
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #stageTod .prompt-body { padding: 2px 0 8px !important; font-size: 1.1rem; }
+  #todSwapTollMount .swap-toll-box { margin: 0 0 6px; padding: 6px 10px; }
 }

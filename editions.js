@@ -1,4 +1,4 @@
-/* Befriend Editions Expansion Pack (v2.5.1) — Modular metadata-driven decks */
+/* Befriend Editions Expansion Pack (v2.6.18) — Modular metadata-driven decks */
 window.BEFRIEND_EDITIONS = {
   "PACK_META": {
     "packId": "editions_core_v1",
@@ -39,7 +39,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_05",
-          "text": "What's a tiny everyday ritual that immediately puts you in a good mood?"
+          "text": "What small daily habit always puts you in a good mood?"
         },
         {
           "id": "ed01_06",
@@ -83,7 +83,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_16",
-          "text": "When you hang out with someone new, are you a slow warm-up, instant spark, or strict curfew?"
+          "text": "When meeting someone new, do you warm up slowly or click right away?"
         },
         {
           "id": "ed01_17",
@@ -99,11 +99,11 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_20",
-          "text": "What skill do you wish you could magically master and skip the beginner phase?"
+          "text": "What skill do you wish you could master right away without being a beginner?"
         },
         {
           "id": "ed01_21",
-          "text": "What adult habit of yours would your teenage self roast you for?"
+          "text": "What adult habit of yours would teenage you make fun of?"
         },
         {
           "id": "ed01_22",
@@ -123,7 +123,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed01_26",
-          "text": "What's a subtle giveaway when you're actually into someone?"
+          "text": "What's a small giveaway when you're actually into someone?"
         },
         {
           "id": "ed01_27",
@@ -188,7 +188,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_06",
-          "text": "What family trip went totally sideways at the time, but is hilarious now?"
+          "text": "What family trip went totally wrong at the time, but is funny now?"
         },
         {
           "id": "ed02_07",
@@ -204,7 +204,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_10",
-          "text": "What family tradition do you love, and which one could we quietly retire?"
+          "text": "What family tradition do you love, and which one could we drop?"
         },
         {
           "id": "ed02_11",
@@ -212,7 +212,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_12",
-          "text": "If this family went on a reality show, who's the mastermind and who gets voted off first?"
+          "text": "If this family went on a reality show, who wins and who gets voted out first?"
         },
         {
           "id": "ed02_13",
@@ -256,7 +256,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_23",
-          "text": "What dish causes an instant free-for-all the second it hits the table?"
+          "text": "What dish makes everyone fight for the last piece the second it hits the table?"
         },
         {
           "id": "ed02_24",
@@ -272,7 +272,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed02_27",
-          "text": "What's a piece of household wisdom or superstition you grew up hearing?"
+          "text": "What family saying or superstition did you grow up hearing?"
         },
         {
           "id": "ed02_28",
@@ -317,11 +317,11 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_02",
-          "text": "What's a tiny work pet peeve you'll quietly die on?"
+          "text": "What tiny work pet peeve always annoys you?"
         },
         {
           "id": "ed03_03",
-          "text": "If you could ban one corporate phrase forever, which one goes first?"
+          "text": "If you could ban one buzzword or work phrase forever, which one goes first?"
         },
         {
           "id": "ed03_04",
@@ -329,7 +329,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_05",
-          "text": "What hobby or rabbit hole have you been into lately outside of work?"
+          "text": "What hobby or interest have you been really into outside of work lately?"
         },
         {
           "id": "ed03_06",
@@ -341,7 +341,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_08",
-          "text": "Be honest: is your desktop minimalist, or 47 open tabs?"
+          "text": "Be honest: is your screen super clean, or 47 open tabs?"
         },
         {
           "id": "ed03_09",
@@ -357,7 +357,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_12",
-          "text": "What's your go-to setup or playlist when you really need to lock in?"
+          "text": "What's your go-to setup or music when you really need to focus?"
         },
         {
           "id": "ed03_13",
@@ -377,11 +377,11 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_17",
-          "text": "What kind of work problem actually energizes you instead of draining you?"
+          "text": "What kind of work task actually gives you energy instead of draining you?"
         },
         {
           "id": "ed03_18",
-          "text": "What's your go-to ritual when you finally sign off for the day?"
+          "text": "What's the first thing you do when you finish work for the day?"
         },
         {
           "id": "ed03_19",
@@ -401,7 +401,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_23",
-          "text": "If work gave you one funded 'experiment week,' what dream project would you pitch?"
+          "text": "If work gave you one free week to build any dream project, what would you pick?"
         },
         {
           "id": "ed03_24",
@@ -421,7 +421,7 @@ window.BEFRIEND_EDITIONS = {
         },
         {
           "id": "ed03_28",
-          "text": "What's one thing you're trying to get sharper at this year?"
+          "text": "What's one skill you're trying to get better at this year?"
         },
         {
           "id": "ed03_29",

@@ -1,13 +1,13 @@
-const CACHE_NAME = "befriend-v2.6.11";
+const CACHE_NAME = "befriend-v2.6.18";
 const NETWORK_TIMEOUT_MS = 3500;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=2.6.11",
-  "./decks.js?v=2.6.11",
-  "./editions.js?v=2.6.11",
-  "./app.js?v=2.6.11",
+  "./styles.css?v=2.6.18",
+  "./decks.js?v=2.6.18",
+  "./editions.js?v=2.6.18",
+  "./app.js?v=2.6.18",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
